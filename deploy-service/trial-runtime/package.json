@@ -1,0 +1,20 @@
+{
+  "name": "forge-trial-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Exécutif figé des instances d'épreuve. Les applications générées n'installent RIEN : elles empruntent ce node_modules en lecture seule. Toute dépendance absente d'ici est signalée comme telle, jamais installée à la volée.",
+  "comment": "Doit couvrir l'ensemble exact des dépendances émises par l'agent Backend (11 paquets, vérifié sur les 6 cas du banc). Mettre à jour en même temps que le générateur, puis relancer `npm install` ici et commiter le lockfile.",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^9.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.4.0",
+    "express-validator": "^7.2.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "supertest": "^6.3.4"
+  }
+}

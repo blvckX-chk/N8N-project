@@ -20,6 +20,7 @@
 // anti-path-traversal à l'écriture, ports bornés, timeouts, jamais de shell.
 // ============================================================================
 const express = require('express');
+const { mountTrial } = require('./trial');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -323,7 +324,19 @@ async function deploy(req, res) {
   }
 }
 
-app.get('/health', function (req, res) { res.json({ status: 'OK', apps: Object.keys(state).length }); });
+app.get('/health', function (req, res) {
+  // Le socle d'épreuve est annoncé tel qu'il est : un agent qui en dépend doit
+  // pouvoir répondre ERROR plutôt que de simuler quand il n'est pas prêt.
+  const { runtimeStatus, pickRunner, live } = require('./trial');
+  const rt = runtimeStatus();
+  res.json({
+    status: 'OK', apps: Object.keys(state).length,
+    trial: {
+      ready: rt.ready, runner: pickRunner().kind, runner_reason: pickRunner().reason,
+      runtime_modules: rt.count || 0, runtime_reason: rt.reason || null, live: live.size
+    }
+  });
+});
 // Format aligné sur le panel : { apps: [ {name, status:'online'|'offline', iteration, url, port} ] }
 app.get('/apps', function (req, res) {
   const apps = Object.keys(state).map(function (k) {
@@ -391,6 +404,10 @@ app.post('/preview', function (req, res) {
 
 app.post('/deploy', deploy);
 app.post('/improve', deploy);
+
+// Socle d'épreuve : instances éphémères, tests réels, interrogation par les
+// agents, démontage garanti. Voir trial.js pour les décisions de conception.
+mountTrial(app);
 
 app.listen(API_PORT, function () {
   console.log('✅ Forge Deploy sur le port ' + API_PORT + ' (apps ' + PORT_MIN + '-' + PORT_MAX + ')');
