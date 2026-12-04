@@ -35,6 +35,14 @@ services:
       - FALLBACK_LLM_MAX_TOKENS=${FALLBACK_LLM_MAX_TOKENS:-}
       - MEMORY_URL=http://forge-memory:4002
       - MEMORY_TOKEN=${MEMORY_TOKEN}
+      # Socle d'épreuve, lu par les agents DevOps, DAST, supervision, coût et
+      # exploitation. SANS cette variable ils répondent ERROR : ils ne doivent
+      # rien inventer quand ils n'ont pas d'instance à observer.
+      - TRIAL_URL=http://forge-deploy:4001
+      - TRIAL_TTL_S=${TRIAL_TTL_S:-900}
+      # Tarif horaire de l'hébergement. Sans lui, l'agent de coût ne rend aucun
+      # montant : un coût en dollars se calcule, il ne se mesure pas.
+      - COST_HOURLY_USD=${COST_HOURLY_USD:-}
       # Derrière Caddy :
       - N8N_PROXY_HOPS=1
       # Accès éditeur n8n via sous-domaine (Caddy + Cloudflare). FORGE_N8N_DOMAIN
@@ -92,6 +100,15 @@ services:
       # https://${FORGE_APP_DOMAIN} via Caddy -> forge-deploy:4099 (app active).
       - PREVIEW_PORT=4099
       - PUBLIC_APP_URL=https://${FORGE_APP_DOMAIN}
+      # Socle d'épreuve : instances éphémères, démontées dans tous les cas.
+      # Hors du volume : une instance d'épreuve est éphémère par nature, et un
+      # arrêt brutal ne doit pas accumuler de dossiers dans les données.
+      - TRIALS_DIR=/tmp/forge-trials
+      - TRIAL_TTL_S=${TRIAL_TTL_S:-900}
+      - TRIAL_MAX=${TRIAL_MAX:-4}
+      # auto : conteneur si un démon Docker répond, sinon repli processus à
+      # isolement réduit — et le rapport dit toujours lequel a servi.
+      - TRIAL_RUNNER=${TRIAL_RUNNER:-auto}
     volumes:
       - forge_deploy_apps:/data
     networks: [forge_net]

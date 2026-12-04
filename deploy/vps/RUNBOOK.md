@@ -76,7 +76,40 @@ Le script `import-workflows.sh` : copie les JSON → `n8n import:workflow` →
 active chaque workflow → **redémarre n8n** (obligatoire pour enregistrer les
 webhooks de production, dont `/webhook/pipeline`).
 
-### 3.1 Re-déploiement des workflows (mise à jour)
+### 3.1 Redéploiement complet (workflows + socle d'épreuve)
+
+Le socle d'épreuve vit dans l'image `forge-deploy` : les workflows seuls ne suffisent plus.
+
+```bash
+cd /root/infra/forge-ia
+git pull origin claude/forge-ia-system-twbfql
+
+# 1. Reconstruire le service de déploiement (il embarque désormais trial.js et
+#    l'exécutif figé des instances d'épreuve) et redémarrer n8n pour qu'il voie
+#    la variable TRIAL_URL.
+docker compose -f docker-compose.vps.yml --env-file .env.vps up -d --build forge-deploy forge-n8n forge-panel
+
+# 2. Le socle doit s'annoncer prêt. « runtime_modules » doit valoir 141.
+curl -s http://127.0.0.1:4001/health | python3 -m json.tool
+
+# 3. Importer et activer les workflows (IDs stables : met à jour, pas de doublon)
+bash deploy/vps/import-workflows.sh
+
+# 4. Contrôle : les cinq agents qui dépendent du socle doivent le voir
+docker exec forge-n8n printenv TRIAL_URL        # -> http://forge-deploy:4001
+```
+
+À l'étape 2, `trial.ready` doit être `true`. S'il est `false`, l'image a été construite
+sans son exécutif figé : reconstruire sans cache (`--no-cache forge-deploy`).
+
+**Isolement, à savoir avant la soutenance.** `TRIAL_RUNNER=auto` cherche un démon Docker
+*depuis l'intérieur* de `forge-deploy`. Il n'y en a pas tant que le mandataire de socket
+n'est pas en place : le socle utilisera donc **le repli processus**, y compris sur le VPS.
+Ce n'est pas un défaut caché — `GET /health` annonce le lanceur retenu et sa raison, et
+chaque rapport d'agent porte l'isolement réellement obtenu. Pour passer au conteneur, voir
+la tâche « proxy du socket Docker ».
+
+### 3.2 Re-déploiement des workflows seuls (mise à jour rapide)
 
 Les workflows ont des **IDs stables** → ré-importer **met à jour** (pas de doublon).
 Simplement :
