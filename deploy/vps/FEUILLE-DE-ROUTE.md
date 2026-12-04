@@ -21,7 +21,8 @@ lots B1 à B4, et reste de la revue des agents (`REVUE-AGENTS.md`). Chaque ligne
 ### Priorité 1 — Preuves en conditions réelles (prochain lot)
 | # | Tâche | Origine | Effort |
 |---|---|---|---|
-| 1.1 | **Exécuter `npm test` dans le conteneur du service de déploiement** et remonter le résultat au Go/No-Go (la QA devient prouvée par exécution) | B4, roadmap B | M |
+| 1.0 | ~~**Socle d'épreuve**~~ **Fait le 4/12** : `deploy-service/trial.js` — instance éphémère isolée de l'application générée, exécutif figé (l'app n'installe rien), interrogation par les agents avec `curl` rejouable, démontage garanti par trois filets. Banc `bench/socle.js` : 65 vérifications sur 6 applications, 0 échec. Chemin conteneur écrit mais **non éprouvé ici** (pas de démon Docker) : à valider sur le VPS | revue | — |
+| 1.1 | ~~**Exécuter `npm test`**~~ **Fait le 4/12** : DevOps 1.3 fait exécuter les tests de l'application dans son instance (12 à 16 tests selon le cas, tous verts) et rend le résultat. **Reste** : remonter ce résultat au Go/No-Go pour que la QA devienne prouvée par exécution | B4, roadmap B | S |
 | 1.2 | **DAST dynamique** sur l'instance déployée (en-têtes, authentification, IDOR, injection sur les vraies routes) au lieu des motifs statiques | B4, revue (DAST note C) | M |
 | 1.3 | Brancher **Monitoring / Cost / Runtime** sur l'instance déployée (`/health`, temps de réponse, mémoire) : fin des données simulées | revue (notes C) | M |
 | 1.4 | **Valider FedaPay en sandbox** avec ta clé ; ajouter Kkiapay ou Mobile Money si nécessaire | B4 | S |

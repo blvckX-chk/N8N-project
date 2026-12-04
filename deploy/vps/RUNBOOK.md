@@ -246,6 +246,7 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 
 | Agent | Version | Date | Changement |
 |---|---|---|---|
+| DevOps/Deploy | 1.3 | 2026-12-04 | **Déploie réellement.** Appelle le socle d'épreuve (`POST /trial`), fait exécuter les tests de l'application (`POST /trial/:id/test`), et rend `trial_id`, l'URL de l'instance, l'isolement obtenu et le résultat des tests aux agents suivants. L'instance n'est pas démontée ici : elle doit survivre au DAST et à la supervision ; sa durée de vie bornée est le filet. `simulated: true` supprimé, remplacé par `proof: 'exécution réelle'`. Socle injoignable, instance non prête ou tests inexécutables → `ERROR` et score 0, jamais un succès (R5). Les trois nœuds « Format Response » étaient trois copies divergentes de la réponse standard (c'est ainsi que `_version` restait figé à 1.2 par endroits) : ils deviennent de simples passages |
 | Backend | 6.42 | 2026-12-04 | Déclarer un seuil active le rôle administrateur : sans rôle, la route du registre des franchissements référençait une fonction inexistante et le serveur ne démarrait pas (régression du même jour). Test généré pour le cumul par acteur et par période ; chaque test de seuil ne compte que les franchissements de la règle qu'il éprouve |
 | Backend | 6.41 | 2026-12-04 | **B4.1 colonnes calculées** : « le solde est la somme des dépôts validés diminuée des retraits validés » et « la variation vaut (courant − précédent) rapporté au précédent, en pourcentage » deviennent des colonnes calculées à la lecture, absentes de la base et jamais acceptées en écriture. **B4.2 seuils déclaratifs** : un montant ou un cumul par personne et par période au-delà d'un seuil est constaté, horodaté et tracé dans `seuils_franchis`, l'administrateur notifié, rien n'est bloqué ; registre `GET /api/seuils`. **B5 cloisonnement** : quand la spec déclare que toute donnée est rattachée à une organisation, le compte porte la sienne, la clé est imposée par le serveur et chaque lecture comme chaque écriture est filtrée ; un compte sans organisation ne voit aucune donnée nominative. Un champ marqué « imposé par le système » dans la spec n'est plus accepté en entrée. Trois tests générés de plus : non-falsification d'une colonne calculée, constat de seuil, cloisonnement croisé |
 | Architect | 5.15 | 2026-12-04 | Les champs « imposés par le système » du cahier des charges sont transmis au Backend (`server_fields`) |
@@ -292,6 +293,36 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 | SAST | 5.8 | 2026-11-16 | Nœud « Semgrep Payload » : le scan Semgrep reçoit enfin les fichiers (objet `{{ $json }}`) |
 | Normalizer / Architect / QA / Documentation | 1.21 / 5.12 / 5.13 / 5.9 | 2026-11-16 | Nœud « Fallback Payload » avant le retry Groq (corps non vide, `max_tokens` borné par `FALLBACK_LLM_MAX_TOKENS`, 8000 par défaut) |
 | Orchestrateur | 6.19 | 2026-11-15 | Les appels d'agents envoient l'objet complet du nœud « Build X Payload » ; ré-injection des invariants en improve si app existante vide |
+
+### Les trois bancs (à lancer avant tout import de workflow)
+
+```bash
+# 1. Les agents, exécutés tels qu'ils seront importés dans n8n
+node deploy/vps/bench/bench.js /chemin/vers/une-app-generee     # -> report.json
+# 2. Les applications générées : génération + syntaxe + leurs propres tests
+node deploy/vps/bench/apps.js                                   # -> apps-report.json
+# 3. Le socle d'épreuve : instances réelles, tests réels, démontage garanti
+node deploy/vps/bench/socle.js                                  # -> socle-report.json
+# 4. Réécrire la section mesurée de REVUE-AGENTS.md depuis les trois rapports
+node deploy/vps/bench/revue.js        # sort en erreur s'il reste un échec
+```
+
+Le socle a besoin de son exécutif figé, installé une seule fois :
+
+```bash
+(cd deploy-service/trial-runtime && npm install)
+```
+
+Cet exécutif contient l'ensemble exact des dépendances que l'agent Backend émet (11 paquets).
+**Les applications générées n'installent rien** : elles l'empruntent en lecture seule, et une
+dépendance absente est signalée, jamais installée à la volée. Si le générateur se met à émettre
+une dépendance de plus, mettre à jour `deploy-service/trial-runtime/package.json`, relancer
+`npm install` et commiter le lockfile — sinon le socle répond `ERROR` en nommant le manque.
+
+Variables utiles au socle : `TRIAL_URL` (adresse du socle vue par les agents, par défaut
+`DEPLOY_URL`), `TRIAL_RUNNER` (`auto` | `docker` | `process`), `TRIAL_TTL_S`, `TRIAL_MAX`,
+`TRIAL_UID`, `TRIAL_MEM_MB`, `TRIAL_IMAGE`. `GET /health` du service de déploiement annonce
+l'état du socle, le lanceur retenu et pourquoi.
 
 ### Rappels techniques (appels LLM Tchavi)
 - **Clé** : `TCHAVI_API_KEY` doit être la clé COMPLÈTE (~40 car.), pas un placeholder tronqué.

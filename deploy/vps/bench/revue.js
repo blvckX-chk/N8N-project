@@ -32,6 +32,13 @@ const EXCEPTIONS = {
   'Architect': 'le modèle vide produit une architecture vide mais valide — le Linter bloque en amont',
   'ZIP Analyzer': "n'est appelé qu'avec un ZIP ; sans ZIP il n'a rien à contredire"
 };
+// Précisions à porter dans la table : un statut qui surprend doit s'expliquer
+// dans le document, pas dans la tête de celui qui l'a écrit.
+const NOTES = {
+  'DevOps': 'ERROR sur le cas nominal est ATTENDU ici : ce banc ne fournit pas de socle d\'épreuve, '
+    + 'et un déploiement qui n\'a pas eu lieu n\'est pas un succès (R5). Sa preuve réelle est produite '
+    + 'par `bench/socle.js`, qui le rejoue contre un socle vivant.'
+};
 
 function lire(f) {
   try { return JSON.parse(fs.readFileSync(path.join(HERE, f), 'utf8')); } catch (e) { return null; }
@@ -39,6 +46,7 @@ function lire(f) {
 
 const agents = lire('report.json');
 const apps = lire('apps-report.json');
+const socle = lire('socle-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -59,8 +67,9 @@ Object.keys(agents).sort().forEach(nom => {
     const et = r.crash ? 'PLANTAGE' : (r.status || '—');
     return (r.cas + (r.llm && r.llm !== '-' ? '+' + r.llm.replace('llm_', '') : '')) + ' → ' + et;
   });
+  const note = NOTES[nom] || (EXCEPTIONS[nom] ? 'succès attendu : ' + EXCEPTIONS[nom] : '—');
   lignes.push('| **' + nom + '** | `' + (Object.keys(versions).join(', ') || '—') + '` | '
-    + cases.join(' · ') + ' | ' + (EXCEPTIONS[nom] ? 'succès attendu : ' + EXCEPTIONS[nom] : '—') + ' |');
+    + cases.join(' · ') + ' | ' + note + ' |');
 });
 
 let bloc = START + '\n\n';
@@ -76,14 +85,26 @@ if (apps) {
   bloc += '| Tests des applications | ' + apps.total_tests + ' |\n';
   bloc += '| Applications en échec | ' + apps.cas_en_echec + ' |\n';
 }
+if (socle) {
+  bloc += '| Socle d\'épreuve — vérifications | ' + (socle.verifications || []).length + ' |\n';
+  bloc += '| Socle d\'épreuve — en échec | ' + socle.en_echec + ' |\n';
+}
 bloc += '\n**Statut de chaque agent, par cas d\'entrée**\n\n';
-bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception déclarée |\n|---|---|---|---|\n';
+bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |\n|---|---|---|---|\n';
 bloc += lignes.join('\n') + '\n';
 if (apps) {
   bloc += '\n**Applications générées** (banc `apps.js`)\n\n';
   bloc += '| Cas | État | Tests | Échecs |\n|---|---|---|---|\n';
   apps.cas.forEach(c => {
     bloc += '| `' + c.name + '` | ' + c.etat + ' | ' + (c.tests == null ? '—' : c.tests) + ' | ' + (c.fail == null ? '—' : c.fail) + ' |\n';
+  });
+}
+if (socle) {
+  bloc += '\n**Socle d\'épreuve** (banc `socle.js` — ' + (socle.cas || []).join(', ') + ')\n\n';
+  bloc += '| Vérification | Résultat |\n|---|---|\n';
+  (socle.verifications || []).forEach(function (v) {
+    bloc += '| ' + (v.cas && v.cas.indexOf('(') === 0 ? v.cas + ' ' : '') + v.label.replace(/\|/g, '\\|')
+      + ' | ' + (v.ok ? 'ok' : '**ÉCHEC**') + (v.detail ? ' — ' + String(v.detail).split('\n')[0].replace(/\|/g, '\\|') : '') + ' |\n';
   });
 }
 bloc += '\n' + END;
@@ -99,5 +120,6 @@ else {
 fs.writeFileSync(DOC, doc);
 console.log('section mesurée réécrite dans ' + path.relative(process.cwd(), DOC));
 console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces.length + ' faux succès'
-  + (apps ? ', ' + apps.total_tests + ' tests d\'applications, ' + apps.cas_en_echec + ' en échec' : ''));
-process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) ? 1 : 0);
+  + (apps ? ', ' + apps.total_tests + ' tests d\'applications, ' + apps.cas_en_echec + ' en échec' : '')
+  + (socle ? ', socle : ' + (socle.verifications || []).length + ' vérifications, ' + socle.en_echec + ' en échec' : ''));
+process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec) ? 1 : 0);

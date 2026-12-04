@@ -29,6 +29,7 @@ const net = require('net');
 const http = require('http');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const n8n = require('./n8nrun');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const SERVICE = path.join(ROOT, 'deploy-service');
@@ -98,6 +99,34 @@ function portOpen(port) {
   });
 }
 const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+// Implémentation réelle de `this.helpers.httpRequest` pour rejouer un agent tel
+// qu'il tournera dans n8n : ses appels partent vraiment vers le socle.
+function realHelperHttp(o) {
+  return new Promise(function (resolve, reject) {
+    const u = new URL(o.url);
+    const data = o.body == null ? null : (typeof o.body === 'string' ? o.body : JSON.stringify(o.body));
+    const headers = Object.assign({}, o.headers || {});
+    if (data != null) { headers['Content-Type'] = headers['Content-Type'] || 'application/json'; headers['Content-Length'] = Buffer.byteLength(data); }
+    const req = http.request({
+      host: u.hostname, port: u.port || 80, path: u.pathname + u.search,
+      method: o.method || 'GET', headers: headers, timeout: o.timeout || 300000
+    }, function (r) {
+      let b = '';
+      r.on('data', function (c) { b += c; });
+      r.on('end', function () {
+        // n8n rejette sur statut d'erreur : les agents doivent voir l'échec.
+        if (r.statusCode >= 400) { const e = new Error('HTTP ' + r.statusCode + ' — ' + b.slice(0, 200)); e.statusCode = r.statusCode; return reject(e); }
+        if (o.json === false) return resolve(b);
+        try { resolve(JSON.parse(b)); } catch (e) { resolve(b); }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', function () { req.destroy(); reject(new Error('timeout ' + o.url)); });
+    if (data != null) req.write(data);
+    req.end();
+  });
+}
 
 // ── Déroulé ─────────────────────────────────────────────────────────────────
 (async function () {
@@ -212,6 +241,46 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
       check(del.torn_down === true && !(await portOpen(port)) && !fs.existsSync(path.join(trialsDir, t.trial_id)),
         caseName + ' : démontage effectif (processus, port, dossier)',
         'port ' + port + (del.torn_down ? '' : ' — démontage non confirmé'));
+    }
+
+    // ── L'agent DevOps, rejoué tel qu'il tournera dans n8n ────────────────────
+    // C'est la preuve qui compte pour le mémoire : l'agent ne déclare plus un
+    // déploiement, il en fait un, et ses tests s'exécutent vraiment. Le cas
+    // négatif est vérifié avec la même rigueur : socle injoignable doit donner
+    // ERROR, jamais un succès (règle R5).
+    scope = '(agent DevOps)';
+    console.log('\n── agent DevOps ' + '─'.repeat(51));
+    if (!lastFiles) check(false, 'agent DevOps', 'aucune application générée');
+    else {
+      const wf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', 'Agent_DevOps_Deploy.json'), 'utf8'));
+      const body = {
+        task_id: 'socle-devops', environment: 'staging', gonogo_decision: 'CONTINUE',
+        code: { language: 'javascript', framework: 'express', files: lastFiles }
+      };
+
+      const ok = await n8n.run(wf, body, { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
+      const r = ok.response || {};
+      check(!ok.crash, 'l\'agent DevOps s\'exécute sans plantage', ok.crash || '');
+      check(r.status === 'PASS' && r.success === true,
+        'l\'agent DevOps déploie réellement et le prouve',
+        'statut ' + r.status + ', preuve « ' + r.proof + ' », score ' + r.global_score
+        + '\n         ' + String(r.summary || ''));
+      check(r.tests && r.tests.executed === true && r.tests.status === 'PASS',
+        'l\'agent DevOps fait exécuter les tests de l\'application',
+        r.tests ? (r.tests.pass + '/' + r.tests.total + ' réussis en ' + r.tests.duration_ms + ' ms') : 'aucun test remonté');
+      check(r.trial && r.trial.trial_id && r.trial.base_url,
+        'l\'agent DevOps transmet l\'instance aux agents suivants',
+        r.trial ? (r.trial.trial_id + ' → ' + r.trial.base_url + ', isolement « ' + (r.trial.isolation && r.trial.isolation.mode) + ' »') : '');
+      check(!/simulated/.test(JSON.stringify(r)), 'la réponse ne contient plus de marqueur « simulated »');
+      if (r.trial && r.trial.trial_id) await call(apiPort, 'DELETE', '/trial/' + r.trial.trial_id);
+
+      // Socle injoignable : l'agent doit le dire, pas l'inventer.
+      const ko = await n8n.run(wf, body, { env: { TRIAL_URL: 'http://127.0.0.1:1' }, helperHttp: realHelperHttp });
+      const rk = ko.response || {};
+      check(!ko.crash, 'l\'agent DevOps ne plante pas quand le socle est injoignable', ko.crash || '');
+      check(rk.status === 'ERROR' && rk.success === false && rk.global_score === 0,
+        'socle injoignable → ERROR, jamais un succès (R5)',
+        'statut ' + rk.status + ', score ' + rk.global_score + '\n         ' + String(rk.summary || ''));
     }
 
     // ── Les filets, éprouvés une fois : ils ne dépendent pas de l'application ──
