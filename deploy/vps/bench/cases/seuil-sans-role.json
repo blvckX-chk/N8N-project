@@ -1,0 +1,50 @@
+{
+ "valid": true,
+ "task_id": "t2",
+ "userRequest": "Mes tâches",
+ "language": "javascript",
+ "framework": "express",
+ "environment": "staging",
+ "project_name": "Mes Taches",
+ "architecture": {},
+ "priority_endpoints": [
+  {
+   "method": "GET",
+   "path": "/health"
+  }
+ ],
+ "stores": {
+  "tache": {
+   "store_name": "taches",
+   "required_fields": [
+    "titre"
+   ]
+  },
+  "projet": {
+   "store_name": "projets",
+   "required_fields": [
+    "nom"
+   ]
+  }
+ },
+ "data_model": {
+  "tache": {
+   "titre": "string",
+   "statut": "string",
+   "priorite": "string",
+   "projet_id": "number",
+   "echeance": "string",
+   "montant": "number"
+  },
+  "projet": {
+   "nom": "string",
+   "email": "string"
+  }
+ },
+ "shared_resources": [],
+ "roles": [],
+ "permissions": {},
+ "business_rules": [
+  "Toute tache dont le montant est egal ou superieur a 500000 FCFA est signalee pour declaration."
+ ]
+}

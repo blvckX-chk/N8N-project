@@ -1,0 +1,170 @@
+{
+ "valid": true,
+ "task_id": "t-sfd",
+ "userRequest": "Nom du projet : CaisseNumérique\n\nPlateforme d'épargne et de crédit pour un système financier décentralisé (SFD) au Bénin.\n\nUne caisse d'épargne et de crédit agréée veut digitaliser ses opérations avec la clientèle. Les agents de crédit enrôlent les membres sur le terrain avec une tablette ou un téléphone, ouvrent leurs comptes, saisissent les dépôts, les retraits, les demandes de crédit et les remboursements. La direction vérifie l'identité des membres, valide les opérations, décide des crédits et traite les réclamations. Chaque membre consulte ses comptes, ses opérations, ses crédits et dépose ses réclamations. Tous les montants sont en francs CFA (FCFA), sans centimes.\n\nRôles : membre, agent de crédit, administrateur.\n\nEntités :\n- Membres : nom, prénom, téléphone, type de pièce, numéro de pièce, date de naissance, commune, activité, consentement BIC, statut KYC\n- Comptes : membre, type de compte, numéro de compte, statut\n- Opérations : compte, type d'opération, montant (FCFA), canal, référence, statut\n- Crédits : membre, montant (FCFA), durée en mois, taux d'intérêt, objet, garantie, statut\n- Remboursements : crédit, montant (FCFA), date d'échéance, canal, statut\n- Réclamations : objet, description, statut\n\n\nRègles :\nLe type de pièce est cni, passeport ou carte consulaire.\nLe consentement BIC vaut oui ou non.\nLe statut KYC d'un membre vaut en_attente à la création, puis verifie ou rejete ; seul un administrateur peut le changer.\nUn seul membre par numéro de pièce d'identité.\nLe type de compte est libre, obligatoire ou depot_a_terme ; le statut d'un compte est actif, bloque, inactif ou dormant.\nLe type d'opération est depot ou retrait ; le canal est agence, agent_terrain ou mobile_money.\nLe statut d'une opération vaut en_attente à la création, puis validee ou rejetee ; seul un administrateur peut le changer.\nLe montant d'une opération est d'au moins 500 FCFA.\nLe montant d'un crédit est compris entre 50000 et 5000000 FCFA.\nLa durée d'un crédit est comprise entre 1 et 36 mois.\nLe taux d'intérêt ne peut pas dépasser 24 pour cent par an.\nUn membre ne peut pas avoir plus de 1 crédit en cours.\nLe statut d'un crédit vaut soumise à la création, puis en_etude, approuvee, rejetee, decaissee ou soldee ; seul un administrateur peut le changer.\nUne demande de crédit n'est recevable que si le membre a donné son consentement au Bureau d'Information sur le Crédit.\nLa date d'échéance d'un remboursement est dans le futur ; le statut d'un remboursement est a_payer, paye ou en_retard.\nLe statut d'une réclamation vaut ouverte à la création, puis en_traitement, resolue ou rejetee ; seul un administrateur peut le changer.\nChaque membre est notifié du dénouement de ses opérations, de la décision sur ses crédits et du traitement de ses réclamations.\nUn membre ne voit que ses propres comptes, opérations, crédits, remboursements et réclamations.\n\nObligations réglementaires :\nUne opération en espèces d'un montant égal ou supérieur à 15000000 FCFA doit être déclarée à la CENTIF.\nUne opération d'au moins 10000000 FCFA effectuée dans des conditions inhabituelles fait l'objet d'un examen particulier.\nLes opérations en espèces d'une même personne qui dépassent au total 9000000 FCFA dans la journée exigent une identité vérifiée.\nUn compte sans aucune intervention de son titulaire depuis 8 ans déclenche la recherche du titulaire.\nUn compte sans intervention depuis 10 ans devient dormant et ses frais de gestion cessent.\nLes avoirs d'un compte dormant clôturé sont transférés à la BCEAO dans les 30 jours.\n\nHors périmètre de cette version, la comptabilité générale, la paie, la monétique, le canal USSD, l'interconnexion au système de paiement régional, le scoring automatique et le rapport annuel réglementaire.\n\nSources, le Guide BCEAO pour la digitalisation des opérations financières des SFD (juin 2022), le rapport d'évaluation des SIG de microfinance au Bénin (2022), les Décisions n°021 du 21/12/2023 et n°003 du 28/03/2024 du Conseil des Ministres de l'UMOA sur les seuils LBC/FT, la loi n°2016-10 du 8 juillet 2016 sur les comptes dormants et la loi n°2016-36 sur les Bureaux d'Information sur le Crédit.\n",
+ "specs": "Nom du projet : CaisseNumérique\n\nPlateforme d'épargne et de crédit pour un système financier décentralisé (SFD) au Bénin.\n\nUne caisse d'épargne et de crédit agréée veut digitaliser ses opérations avec la clientèle. Les agents de crédit enrôlent les membres sur le terrain avec une tablette ou un téléphone, ouvrent leurs comptes, saisissent les dépôts, les retraits, les demandes de crédit et les remboursements. La direction vérifie l'identité des membres, valide les opérations, décide des crédits et traite les réclamations. Chaque membre consulte ses comptes, ses opérations, ses crédits et dépose ses réclamations. Tous les montants sont en francs CFA (FCFA), sans centimes.\n\nRôles : membre, agent de crédit, administrateur.\n\nEntités :\n- Membres : nom, prénom, téléphone, type de pièce, numéro de pièce, date de naissance, commune, activité, consentement BIC, statut KYC\n- Comptes : membre, type de compte, numéro de compte, statut\n- Opérations : compte, type d'opération, montant (FCFA), canal, référence, statut\n- Crédits : membre, montant (FCFA), durée en mois, taux d'intérêt, objet, garantie, statut\n- Remboursements : crédit, montant (FCFA), date d'échéance, canal, statut\n- Réclamations : objet, description, statut\n\n\nRègles :\nLe type de pièce est cni, passeport ou carte consulaire.\nLe consentement BIC vaut oui ou non.\nLe statut KYC d'un membre vaut en_attente à la création, puis verifie ou rejete ; seul un administrateur peut le changer.\nUn seul membre par numéro de pièce d'identité.\nLe type de compte est libre, obligatoire ou depot_a_terme ; le statut d'un compte est actif, bloque, inactif ou dormant.\nLe type d'opération est depot ou retrait ; le canal est agence, agent_terrain ou mobile_money.\nLe statut d'une opération vaut en_attente à la création, puis validee ou rejetee ; seul un administrateur peut le changer.\nLe montant d'une opération est d'au moins 500 FCFA.\nLe montant d'un crédit est compris entre 50000 et 5000000 FCFA.\nLa durée d'un crédit est comprise entre 1 et 36 mois.\nLe taux d'intérêt ne peut pas dépasser 24 pour cent par an.\nUn membre ne peut pas avoir plus de 1 crédit en cours.\nLe statut d'un crédit vaut soumise à la création, puis en_etude, approuvee, rejetee, decaissee ou soldee ; seul un administrateur peut le changer.\nUne demande de crédit n'est recevable que si le membre a donné son consentement au Bureau d'Information sur le Crédit.\nLa date d'échéance d'un remboursement est dans le futur ; le statut d'un remboursement est a_payer, paye ou en_retard.\nLe statut d'une réclamation vaut ouverte à la création, puis en_traitement, resolue ou rejetee ; seul un administrateur peut le changer.\nChaque membre est notifié du dénouement de ses opérations, de la décision sur ses crédits et du traitement de ses réclamations.\nUn membre ne voit que ses propres comptes, opérations, crédits, remboursements et réclamations.\n\nObligations réglementaires :\nUne opération en espèces d'un montant égal ou supérieur à 15000000 FCFA doit être déclarée à la CENTIF.\nUne opération d'au moins 10000000 FCFA effectuée dans des conditions inhabituelles fait l'objet d'un examen particulier.\nLes opérations en espèces d'une même personne qui dépassent au total 9000000 FCFA dans la journée exigent une identité vérifiée.\nUn compte sans aucune intervention de son titulaire depuis 8 ans déclenche la recherche du titulaire.\nUn compte sans intervention depuis 10 ans devient dormant et ses frais de gestion cessent.\nLes avoirs d'un compte dormant clôturé sont transférés à la BCEAO dans les 30 jours.\n\nHors périmètre de cette version, la comptabilité générale, la paie, la monétique, le canal USSD, l'interconnexion au système de paiement régional, le scoring automatique et le rapport annuel réglementaire.\n\nSources, le Guide BCEAO pour la digitalisation des opérations financières des SFD (juin 2022), le rapport d'évaluation des SIG de microfinance au Bénin (2022), les Décisions n°021 du 21/12/2023 et n°003 du 28/03/2024 du Conseil des Ministres de l'UMOA sur les seuils LBC/FT, la loi n°2016-10 du 8 juillet 2016 sur les comptes dormants et la loi n°2016-36 sur les Bureaux d'Information sur le Crédit.\n",
+ "language": "javascript",
+ "framework": "express",
+ "environment": "staging",
+ "project_name": "CaisseNumérique",
+ "architecture": {
+  "stack": "Node.js / Express / SQLite"
+ },
+ "priority_endpoints": [
+  {
+   "method": "GET",
+   "path": "/health",
+   "description": "health"
+  }
+ ],
+ "stores": {
+  "membre": {
+   "store_name": "membres",
+   "required_fields": [
+    "nom",
+    "prenom",
+    "telephone",
+    "type_piece",
+    "numero_piece"
+   ]
+  },
+  "compte": {
+   "store_name": "comptes",
+   "required_fields": [
+    "membre_id",
+    "type_compte",
+    "numero_compte"
+   ]
+  },
+  "operation": {
+   "store_name": "operations",
+   "required_fields": [
+    "compte_id",
+    "type_operation",
+    "montant",
+    "canal",
+    "reference"
+   ]
+  },
+  "credit": {
+   "store_name": "credits",
+   "required_fields": [
+    "membre_id",
+    "montant",
+    "duree_mois",
+    "taux_interet",
+    "objet"
+   ]
+  },
+  "remboursement": {
+   "store_name": "remboursements",
+   "required_fields": [
+    "credit_id",
+    "montant",
+    "date_echeance",
+    "canal"
+   ]
+  },
+  "reclamation": {
+   "store_name": "reclamations",
+   "required_fields": [
+    "objet",
+    "description"
+   ]
+  }
+ },
+ "data_model": {
+  "membre": {
+   "id": "number",
+   "created_at": "string",
+   "nom": "string",
+   "prenom": "string",
+   "telephone": "string",
+   "type_piece": "string",
+   "numero_piece": "string",
+   "date_naissance": "date",
+   "commune": "string",
+   "activite": "string",
+   "consentement_bic": "string",
+   "statut_kyc": "string"
+  },
+  "compte": {
+   "id": "number",
+   "created_at": "string",
+   "membre_id": "number",
+   "type_compte": "string",
+   "numero_compte": "string",
+   "statut": "string"
+  },
+  "operation": {
+   "id": "number",
+   "created_at": "string",
+   "compte_id": "number",
+   "type_operation": "string",
+   "montant": "number",
+   "canal": "string",
+   "reference": "string",
+   "statut": "string"
+  },
+  "credit": {
+   "id": "number",
+   "created_at": "string",
+   "membre_id": "number",
+   "montant": "number",
+   "duree_mois": "number",
+   "taux_interet": "number",
+   "objet": "string",
+   "garantie": "string",
+   "statut": "string"
+  },
+  "remboursement": {
+   "id": "number",
+   "created_at": "string",
+   "credit_id": "number",
+   "montant": "number",
+   "date_echeance": "date",
+   "canal": "string",
+   "statut": "string"
+  },
+  "reclamation": {
+   "id": "number",
+   "created_at": "string",
+   "objet": "string",
+   "description": "string",
+   "statut": "string"
+  }
+ },
+ "shared_resources": [],
+ "roles": [
+  "membre",
+  "agent_credit",
+  "admin"
+ ],
+ "permissions": {},
+ "business_rules": [
+  "Le type de pièce est cni, passeport ou carte consulaire.",
+  "Le consentement BIC vaut oui ou non.",
+  "Le statut KYC d'un membre vaut en_attente à la création, puis verifie ou rejete ; seul un administrateur peut le changer.",
+  "Un seul membre par numéro de pièce d'identité.",
+  "Le type de compte est libre, obligatoire ou depot_a_terme ; le statut d'un compte est actif, bloque, inactif ou dormant.",
+  "Le type d'opération est depot ou retrait ; le canal est agence, agent_terrain ou mobile_money.",
+  "Le statut d'une opération vaut en_attente à la création, puis validee ou rejetee ; seul un administrateur peut le changer.",
+  "Le montant d'une opération est d'au moins 500 FCFA.",
+  "Le montant d'un crédit est compris entre 50000 et 5000000 FCFA.",
+  "La durée d'un crédit est comprise entre 1 et 36 mois.",
+  "Le taux d'intérêt ne peut pas dépasser 24 pour cent par an.",
+  "Un membre ne peut pas avoir plus de 1 crédit en cours.",
+  "Le statut d'un crédit vaut soumise à la création, puis en_etude, approuvee, rejetee, decaissee ou soldee ; seul un administrateur peut le changer.",
+  "Une demande de crédit n'est recevable que si le membre a donné son consentement au Bureau d'Information sur le Crédit.",
+  "La date d'échéance d'un remboursement est dans le futur ; le statut d'un remboursement est a_payer, paye ou en_retard.",
+  "Le statut d'une réclamation vaut ouverte à la création, puis en_traitement, resolue ou rejetee ; seul un administrateur peut le changer.",
+  "Chaque membre est notifié du dénouement de ses opérations, de la décision sur ses crédits et du traitement de ses réclamations.",
+  "Un membre ne voit que ses propres comptes, opérations, crédits, remboursements et réclamations.",
+  "Une opération en espèces d'un montant égal ou supérieur à 15000000 FCFA doit être déclarée à la CENTIF.",
+  "Une opération d'au moins 10000000 FCFA effectuée dans des conditions inhabituelles fait l'objet d'un examen particulier.",
+  "Les opérations en espèces d'une même personne qui dépassent au total 9000000 FCFA dans la journée exigent une identité vérifiée.",
+  "Un compte sans aucune intervention de son titulaire depuis 8 ans déclenche la recherche du titulaire.",
+  "Un compte sans intervention depuis 10 ans devient dormant et ses frais de gestion cessent.",
+  "Les avoirs d'un compte dormant clôturé sont transférés à la BCEAO dans les 30 jours."
+ ]
+}

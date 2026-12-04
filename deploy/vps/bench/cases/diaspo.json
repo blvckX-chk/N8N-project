@@ -1,0 +1,127 @@
+{
+ "valid": true,
+ "task_id": "t-diaspo",
+ "userRequest": "DiaspoKoli : plateforme de transport de colis entre la diaspora et le Bénin, paiement en FCFA via escrow",
+ "language": "javascript",
+ "framework": "express",
+ "environment": "staging",
+ "project_name": "DiaspoKoli",
+ "architecture": {
+  "file_manifest": [
+   "server.js",
+   "frontend/index.html"
+  ]
+ },
+ "priority_endpoints": [
+  {
+   "method": "GET",
+   "path": "/health"
+  }
+ ],
+ "stores": {
+  "trajet": {
+   "store_name": "trajets",
+   "required_fields": [
+    "voyageur_id",
+    "ville_depart",
+    "ville_arrivee",
+    "date_vol",
+    "kilos_disponibles",
+    "prix_par_kilo"
+   ]
+  },
+  "reservation": {
+   "store_name": "reservations",
+   "required_fields": [
+    "trajet_id",
+    "expediteur_id",
+    "description_colis",
+    "poids_estime"
+   ]
+  },
+  "colis": {
+   "store_name": "colis",
+   "required_fields": [
+    "reservation_id",
+    "photo_url",
+    "poids"
+   ]
+  },
+  "transaction": {
+   "store_name": "transactions",
+   "required_fields": [
+    "reservation_id",
+    "montant",
+    "statut_escrow"
+   ]
+  },
+  "avis": {
+   "store_name": "avis",
+   "required_fields": [
+    "auteur_id",
+    "cible_id",
+    "note"
+   ]
+  },
+  "kyc": {
+   "store_name": "kyc",
+   "required_fields": [
+    "utilisateur_id",
+    "niveau",
+    "document_url"
+   ]
+  }
+ },
+ "data_model": {
+  "trajet": {
+   "voyageur_id": "number",
+   "ville_depart": "string",
+   "ville_arrivee": "string",
+   "date_vol": "string",
+   "kilos_disponibles": "number",
+   "prix_par_kilo": "number",
+   "types_colis_acceptes": "string"
+  },
+  "reservation": {
+   "trajet_id": "number",
+   "expediteur_id": "number",
+   "description_colis": "string",
+   "poids_estime": "number",
+   "statut": "string"
+  },
+  "colis": {
+   "reservation_id": "number",
+   "photo_url": "string",
+   "poids": "number",
+   "valeur_declaree": "number",
+   "statut": "string"
+  },
+  "transaction": {
+   "reservation_id": "number",
+   "montant": "number",
+   "statut_escrow": "string",
+   "methode_paiement": "string"
+  },
+  "avis": {
+   "auteur_id": "number",
+   "cible_id": "number",
+   "note": "number",
+   "commentaire": "string"
+  },
+  "kyc": {
+   "utilisateur_id": "number",
+   "niveau": "string",
+   "document_url": "string",
+   "statut": "string"
+  }
+ },
+ "shared_resources": [],
+ "roles": [],
+ "permissions": {},
+ "business_rules": [
+  "Le montant de la transaction est calculé : poids estimé × prix par kilo",
+  "Le poids estimé ne peut pas dépasser 30 kg",
+  "Un voyageur ne peut pas publier plus de 5 trajets",
+  "Les paiements sont libérés 48h après la confirmation de livraison"
+ ]
+}

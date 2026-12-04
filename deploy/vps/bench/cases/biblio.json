@@ -1,0 +1,64 @@
+{
+ "valid": true,
+ "task_id": "t1",
+ "userRequest": "Gestion de bibliothèque municipale.\nRègle : un membre ne peut pas emprunter plus de 3 livres simultanément.\nL'année de publication est comprise entre 1450 et 2100.",
+ "language": "javascript",
+ "framework": "express",
+ "environment": "staging",
+ "project_name": "Gestion Bibliothèque Municipale",
+ "architecture": {},
+ "priority_endpoints": [
+  {
+   "method": "GET",
+   "path": "/health"
+  }
+ ],
+ "stores": {
+  "livre": {
+   "store_name": "livres",
+   "required_fields": [
+    "titre",
+    "auteur",
+    "isbn"
+   ]
+  },
+  "membre": {
+   "store_name": "membres",
+   "required_fields": [
+    "nom",
+    "email"
+   ]
+  },
+  "emprunt": {
+   "store_name": "emprunts",
+   "required_fields": [
+    "membre_id",
+    "livre_id",
+    "date_retour_prevue"
+   ]
+  }
+ },
+ "data_model": {
+  "livre": {
+   "titre": "string",
+   "auteur": "string",
+   "isbn": "string",
+   "annee": "number",
+   "disponible": "string"
+  },
+  "membre": {
+   "nom": "string",
+   "email": "string",
+   "telephone": "string"
+  },
+  "emprunt": {
+   "membre_id": "string",
+   "livre_id": "string",
+   "date_retour_prevue": "string",
+   "statut": "string"
+  }
+ },
+ "shared_resources": [],
+ "roles": [],
+ "permissions": {}
+}

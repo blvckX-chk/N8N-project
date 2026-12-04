@@ -39,7 +39,7 @@ Note : A = fiable en production · B = fiable, réserves mineures · C = simulé
 
 | Agent | Rôle | Constat | Correction | Reste | Note |
 |---|---|---|---|---|---|
-| **Backend** 6.41 | Génère serveur, base, tests (déterministe) | Entrée vide → application générique PASS 100 | Spécification invalide → `ERROR` ; version de l'app générée préservée | — | A |
+| **Backend** 6.42 | Génère serveur, base, tests (déterministe) | Entrée vide → application générique PASS 100 | Spécification invalide → `ERROR` ; version de l'app générée préservée | — | A |
 | **Frontend** 6.31 | Génère l'interface (déterministe) | Exception non rattrapée sans `userRequest` (webhook en 500) ; entrée vide → PASS | Repli sur le nom du projet ; sans spécification → `ERROR` | Chemin « amélioration par LLM » non rejoué au banc | B |
 | **Tests L0** 1.3 | Contrôle statique de déployabilité | Plantage sur corps illisible ; pas de champ `status` | Corps illisible → `FAIL` ; `status` standard | — | A |
 
@@ -81,6 +81,10 @@ mais fragile) ; vocabulaire de statut encore hétérogène entre agents d'exploi
 node deploy/vps/bench/bench.js /chemin/vers/app
 node deploy/vps/bench/bench.js /chemin/vers/app "QA"
 ```
+
+Second banc, celui des applications générées : `node deploy/vps/bench/apps.js` rejoue la chaîne du
+générateur Backend sur les cas de `bench/cases/`, contrôle la syntaxe du serveur produit et exécute
+les tests de chaque application. 6 cas, 84 tests. Il sort en erreur au premier échec.
 
 `bench/n8nrun.js` exécute les workflows avec la sémantique de n8n (nœuds Code, If, Switch avec repli,
 Merge, Wait, Respond ; `$json`, `$('Nœud')`, `$env`), les LLM et services externes étant simulés
