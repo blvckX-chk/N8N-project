@@ -246,6 +246,7 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 
 | Agent | Version | Date | Changement |
 |---|---|---|---|
+| Orchestrateur | 6.29 | 2026-12-04 | **Câblage des preuves, et quatre défauts trouvés par son premier passage de bout en bout.** (1) `If HEALTHY` routait vers le coût OU vers l'exploitation : l'exploitation ne tournait jamais quand le service était sain, et `Merge2` restait affamé dans les deux cas, donc **le workflow se bloquait et le webhook ne répondait jamais**. Les deux observations tournent maintenant en parallèle et `If HEALTHY` est supprimé. (2) Le DAST était appelé avant le Go/No-Go, donc avant tout déploiement : il n'avait rien à sonder. Il passe après l'observation. (3) Le DAST tournait même sur une décision STOP, contournant la barrière de sûreté. (4) `Merge1` passe à 2 entrées (SCA + Secrets). Nouveaux nœuds « Build Démontage » et « Démontage de l'instance » (DELETE, `continueRegularOutput` : un démontage raté n'emporte pas le pipeline, la durée de vie bornée reste le filet). Les quatre agents dynamiques reçoivent `trial`. Le Go/No-Go devient la barrière STATIQUE et rend `dast: {status:'PENDING'}` — et non `SKIP`, qui ferait croire l'analyse jugée inutile |
 | Monitoring | 2.0 | 2026-12-04 | **Disponibilité mesurée.** Les chiffres étaient fabriqués et l'état du service DEVINÉ en cherchant « down », « fail » ou « slow » dans l'URL. L'agent lit désormais `GET /trial/:id/metrics` : disponibilité sur 8 sondes HTTP réelles, code de la route de santé, temps de réponse min/médiane/max, mémoire et processeur du processus. `simulate` supprimé du contrat ; ce qui n'a pas pu être mesuré vaut `null` et figure dans `unmeasured`. Le taux d'erreur des journaux n'est plus jugé ici (doublon contradictoire avec l'exploitation : seuil 5 % contre 10 % sur la même donnée). Sans instance → `ERROR`, aucun score |
 | Cost & Performance | 2.0 | 2026-12-04 | **Performance mesurée sur les vraies routes.** 3 passages par route sur un échantillon des routes réelles de l'application (médiane et maximum par route, route la plus coûteuse nommée), taille des réponses, mémoire, processeur, taille de la base. **Un coût en dollars ne se mesure pas** : il est calculé depuis `COST_HOURLY_USD` et vaut `null` avec sa raison sans tarif déclaré. Les pistes d'optimisation nomment la route visée. Sans instance → `ERROR` |
 | Runtime Feedback | 2.0 | 2026-12-04 | **Incidents observés.** L'agent répondait « aucun incident » quoi qu'il arrive, et les incidents étaient attendus en entrée donc jamais observés. Il lit maintenant l'état du processus et ses journaux : arrêt, exception non rattrapée, erreur technique, disponibilité partielle, taux d'erreur — chaque incident avec sa trace. « Aucun incident » reste une observation normale. Sans instance → `ERROR` |
@@ -309,9 +310,15 @@ node deploy/vps/bench/bench.js /chemin/vers/une-app-generee     # -> report.json
 node deploy/vps/bench/apps.js                                   # -> apps-report.json
 # 3. Le socle d'épreuve : instances réelles, tests réels, démontage garanti
 node deploy/vps/bench/socle.js                                  # -> socle-report.json
-# 4. Réécrire la section mesurée de REVUE-AGENTS.md depuis les trois rapports
+# 4. L'Orchestrateur de bout en bout (100 nœuds, agents simulés, 5 scénarios)
+node deploy/vps/bench/orchestrateur.js                          # -> orchestrateur-report.json
+# 5. Réécrire la section mesurée de REVUE-AGENTS.md depuis les quatre rapports
 node deploy/vps/bench/revue.js        # sort en erreur s'il reste un échec
 ```
+
+Le banc de l'Orchestrateur n'appelle aucun agent réel : il les simule et vérifie le CÂBLAGE —
+qu'une réponse soit toujours renvoyée, qu'aucun Merge ne reste affamé, que chaque agent soit
+appelé une fois, que la barrière de sûreté tienne, que l'instance circule et soit démontée.
 
 Le socle a besoin de son exécutif figé, installé une seule fois :
 

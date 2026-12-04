@@ -56,6 +56,7 @@ function lire(f) {
 const agents = lire('report.json');
 const apps = lire('apps-report.json');
 const socle = lire('socle-report.json');
+const orch = lire('orchestrateur-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -98,6 +99,11 @@ if (socle) {
   bloc += '| Socle d\'épreuve — vérifications | ' + (socle.verifications || []).length + ' |\n';
   bloc += '| Socle d\'épreuve — en échec | ' + socle.en_echec + ' |\n';
 }
+if (orch) {
+  bloc += '| Orchestrateur — vérifications (' + (orch.scenarios || []).length + ' scénarios) | ' + (orch.verifications || []).length + ' |\n';
+  bloc += '| Orchestrateur — en échec | ' + orch.en_echec + ' |\n';
+  bloc += '| Orchestrateur — constats connus non résolus | ' + orch.constats_connus_ouverts + ' |\n';
+}
 bloc += '\n**Statut de chaque agent, par cas d\'entrée**\n\n';
 bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |\n|---|---|---|---|\n';
 bloc += lignes.join('\n') + '\n';
@@ -116,6 +122,14 @@ if (socle) {
       + ' | ' + (v.ok ? 'ok' : '**ÉCHEC**') + (v.detail ? ' — ' + String(v.detail).split('\n')[0].replace(/\|/g, '\\|') : '') + ' |\n';
   });
 }
+if (orch && (orch.constats_connus || []).length) {
+  bloc += '\n**Constats connus de l\'Orchestrateur** (mesurés à chaque passage, non encore corrigés)\n\n';
+  bloc += '| Constat | État | Lot | Détail |\n|---|---|---|---|\n';
+  orch.constats_connus.forEach(function (g) {
+    bloc += '| ' + g.label.replace(/\|/g, '\\|') + ' | ' + (g.tenu ? 'résolu' : '**ouvert**')
+      + ' | ' + (g.lot || '—') + ' | ' + String(g.detail || '').replace(/\|/g, '\\|') + ' |\n';
+  });
+}
 bloc += '\n' + END;
 
 let doc = fs.readFileSync(DOC, 'utf8');
@@ -130,5 +144,7 @@ fs.writeFileSync(DOC, doc);
 console.log('section mesurée réécrite dans ' + path.relative(process.cwd(), DOC));
 console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces.length + ' faux succès'
   + (apps ? ', ' + apps.total_tests + ' tests d\'applications, ' + apps.cas_en_echec + ' en échec' : '')
-  + (socle ? ', socle : ' + (socle.verifications || []).length + ' vérifications, ' + socle.en_echec + ' en échec' : ''));
-process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec) ? 1 : 0);
+  + (socle ? ', socle : ' + (socle.verifications || []).length + ' vérifications, ' + socle.en_echec + ' en échec' : '')
+  + (orch ? ', orchestrateur : ' + (orch.verifications || []).length + ' vérifications, ' + orch.en_echec + ' en échec, '
+    + orch.constats_connus_ouverts + ' constat(s) connu(s)' : ''));
+process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec) || (orch && orch.en_echec) ? 1 : 0);

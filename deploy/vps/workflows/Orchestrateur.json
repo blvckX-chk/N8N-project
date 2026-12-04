@@ -1,5 +1,5 @@
 {
-  "name": "Orchestrateur V6.28",
+  "name": "Orchestrateur V6.29",
   "nodes": [
     {
       "parameters": {
@@ -284,7 +284,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const initial = $('Validate Input').first().json;\n// Agent Architect peut ne pas être exécuté (chemin déterministe)\nlet archData = {};\ntry { archData = $('Agent Architect').first().json; } catch(e) {\n  try { archData = $('Build Architect Payload').first().json; } catch(e2) {}\n}\nconst arch = archData;\nconst artifacts = arch.artifacts || arch;\nconst endpoints = artifacts.priority_endpoints || [];\n\n// Construire les vrais endpoints depuis l'Architect\nconst realEndpoints = endpoints\n  .filter(ep => ep.path !== '/health')\n  .map(ep => ep.path.replace(/:id/g, '1'));\n\n\n// Recuperer le server.js genere pour un DAST base sur le vrai code (robuste aux formes)\nlet _serverJs = '';\ntry {\n  var _bk = $('Agent Backend').first().json || {};\n  var _files = _bk.files || (_bk.json && _bk.json.files) || (_bk.data && _bk.data.files) || [];\n  if (Array.isArray(_files)) {\n    var _sf = _files.find(function(f){ return f && typeof f.path === 'string' && f.path.replace(/^.*\\//, '') === 'server.js'; });\n    if (_sf) _serverJs = _sf.content || '';\n  }\n} catch(e) {}\n\nreturn [{\n  json: {\n    task_id:     initial.task_id,\n    server_js:   _serverJs,\n    server_js_len: _serverJs.length,\n    environment: initial.environment,\n    target_url:  'http://localhost:3000',\n    endpoints:   realEndpoints.length ? realEndpoints : ['/health'],\n    simulate:    'pass'\n  }\n}];"
+        "jsCode": "// L'instance d'épreuve produite par l'agent DevOps 1.3. Sans elle, les agents\n// dynamiques répondent ERROR : c'est voulu, ils ne doivent rien inventer.\nlet _trial = null;\ntry { _trial = ($('Agent DevOps/Deploy').first().json || {}).trial || null; } catch (e) {}\n\nconst initial = $('Validate Input').first().json;\n// Le DAST n'analyse plus le TEXTE de server.js : il interroge l'instance. Les\n// champs server_js, target_url et simulate ont donc disparu de ce contrat.\nreturn [{\n  json: {\n    task_id: initial.task_id,\n    environment: initial.environment,\n    language: initial.language,\n    trial: _trial\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -318,7 +318,7 @@
     },
     {
       "parameters": {
-        "numberInputs": 3
+        "numberInputs": 2
       },
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.2,
@@ -352,7 +352,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── Suivi réel du pipeline -> panel (jalon « gonogo ») — ne bloque jamais ──\ntry {\n  let __tid = null;\n  try { __tid = $('Validate Input').first().json.task_id; } catch (e) {}\n  if (!__tid) { try { const __w = $('Webhook').first().json; __tid = (__w.body && __w.body.task_id) || __w.task_id || null; } catch (e) {} }\n  let __prev = {};\n  try { __prev = ($input.first() || {}).json || {}; } catch (e) {}\n  const __extra = (function () { try { return null; } catch (e) { return null; } })();\n  if (__tid) await this.helpers.httpRequest({\n    method: 'POST', url: ($env.PANEL_PROGRESS_URL || 'http://forge-panel:3001/progress'),\n    body: { task_id: String(__tid), stage: 'gonogo', kind: 'start',\n      prev_status: __prev.status || __prev.verdict || __prev.decision || null,\n      prev_summary: (typeof __prev.summary === 'string') ? __prev.summary.slice(0, 200) : null,\n      extra: __extra, ts: Date.now() },\n    json: true, timeout: 1500 });\n} catch (e) {}\n\nconst initial = $('Validate Input').first().json;\n\n// Référencer chaque agent directement par son nom de nœud\nconst codeReview = $('Agent Code Review').first().json;\nconst qa         = $('Agent QA').first().json;\nconst sast       = $('Agent SAST').first().json;\nconst sca        = $('Agent SCA').first().json;\nconst secrets    = $('Agent Secrets').first().json;\nconst dast       = $('Agent DAST').first().json;\n\nreturn [{\n  json: {\n    task_id: initial.task_id,\n    results: {\n      code_review: {\n        status: codeReview.status || 'SKIP',\n        global_score: codeReview.global_score || 100,\n        critical_issues: codeReview.critical_issues || []\n      },\n      qa: {\n        status: qa.status || 'SKIP',\n        global_score: qa.global_score || 100,\n        critical_issues: qa.critical_issues || []\n      },\n      sast: {\n        status: sast.status || 'SKIP',\n        global_score: sast.global_score || 100,\n        critical_issues: sast.critical_issues || []\n      },\n      sca: {\n        status: sca.status || 'SKIP',\n        global_score: sca.global_score || 100,\n        critical_issues: sca.critical_issues || []\n      },\n      secrets: {\n        status: secrets.status || 'SKIP',\n        global_score: secrets.global_score || 100,\n        critical_issues: secrets.critical_issues || []\n      },\n      dast: {\n        status: dast.status || 'SKIP',\n        global_score: dast.global_score || 100,\n        critical_issues: dast.critical_issues || []\n      }\n    }\n  }\n}];"
+        "jsCode": "// ── Suivi réel du pipeline -> panel (jalon « gonogo ») — ne bloque jamais ──\ntry {\n  let __tid = null;\n  try { __tid = $('Validate Input').first().json.task_id; } catch (e) {}\n  if (!__tid) { try { const __w = $('Webhook').first().json; __tid = (__w.body && __w.body.task_id) || __w.task_id || null; } catch (e) {} }\n  let __prev = {};\n  try { __prev = ($input.first() || {}).json || {}; } catch (e) {}\n  const __extra = (function () { try { return null; } catch (e) { return null; } })();\n  if (__tid) await this.helpers.httpRequest({\n    method: 'POST', url: ($env.PANEL_PROGRESS_URL || 'http://forge-panel:3001/progress'),\n    body: { task_id: String(__tid), stage: 'gonogo', kind: 'start',\n      prev_status: __prev.status || __prev.verdict || __prev.decision || null,\n      prev_summary: (typeof __prev.summary === 'string') ? __prev.summary.slice(0, 200) : null,\n      extra: __extra, ts: Date.now() },\n    json: true, timeout: 1500 });\n} catch (e) {}\n\nconst initial = $('Validate Input').first().json;\n\n// Référencer chaque agent directement par son nom de nœud\nconst codeReview = $('Agent Code Review').first().json;\nconst qa         = $('Agent QA').first().json;\nconst sast       = $('Agent SAST').first().json;\nconst sca        = $('Agent SCA').first().json;\nconst secrets    = $('Agent Secrets').first().json;\n// Le DAST ne tourne PLUS avant cette décision : il a besoin d'une instance, qui\n// n'existe qu'après le déploiement d'épreuve. Ce Go/No-Go est donc la BARRIÈRE\n// STATIQUE : il autorise ou interdit le déploiement d'épreuve, à partir des\n// seuls contrôles qui n'exigent rien d'exécuté. L'analyse dynamique est jugée\n// ensuite, et elle ne peut plus revenir ici sans boucler.\nlet dast = null;\ntry { dast = $('Agent DAST').first().json; } catch (e) { dast = null; }\n\nreturn [{\n  json: {\n    task_id: initial.task_id,\n    results: {\n      code_review: {\n        status: codeReview.status || 'SKIP',\n        global_score: codeReview.global_score || 100,\n        critical_issues: codeReview.critical_issues || []\n      },\n      qa: {\n        status: qa.status || 'SKIP',\n        global_score: qa.global_score || 100,\n        critical_issues: qa.critical_issues || []\n      },\n      sast: {\n        status: sast.status || 'SKIP',\n        global_score: sast.global_score || 100,\n        critical_issues: sast.critical_issues || []\n      },\n      sca: {\n        status: sca.status || 'SKIP',\n        global_score: sca.global_score || 100,\n        critical_issues: sca.critical_issues || []\n      },\n      secrets: {\n        status: secrets.status || 'SKIP',\n        global_score: secrets.global_score || 100,\n        critical_issues: secrets.critical_issues || []\n      },\n      // « PENDING » et non « SKIP » : l'analyse dynamique n'a pas été sautée,\n      // elle n'a pas encore eu lieu. Un agent qui lirait SKIP pourrait croire\n      // qu'elle a été jugée inutile.\n      dast: dast ? {\n        status: dast.status || 'SKIP',\n        global_score: dast.global_score == null ? 100 : dast.global_score,\n        critical_issues: dast.critical_issues || []\n      } : {\n        status: 'PENDING',\n        global_score: null,\n        critical_issues: [],\n        note: 'analyse dynamique conduite après le déploiement d\\'épreuve'\n      }\n    }\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -469,7 +469,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── Suivi réel du pipeline -> panel (jalon « monitoring ») — ne bloque jamais ──\ntry {\n  let __tid = null;\n  try { __tid = $('Validate Input').first().json.task_id; } catch (e) {}\n  if (!__tid) { try { const __w = $('Webhook').first().json; __tid = (__w.body && __w.body.task_id) || __w.task_id || null; } catch (e) {} }\n  let __prev = {};\n  try { __prev = ($input.first() || {}).json || {}; } catch (e) {}\n  const __extra = (function () { try { return null; } catch (e) { return null; } })();\n  if (__tid) await this.helpers.httpRequest({\n    method: 'POST', url: ($env.PANEL_PROGRESS_URL || 'http://forge-panel:3001/progress'),\n    body: { task_id: String(__tid), stage: 'monitoring', kind: 'start',\n      prev_status: __prev.status || __prev.verdict || __prev.decision || null,\n      prev_summary: (typeof __prev.summary === 'string') ? __prev.summary.slice(0, 200) : null,\n      extra: __extra, ts: Date.now() },\n    json: true, timeout: 1500 });\n} catch (e) {}\n\nconst initial = $('Validate Input').first().json;\nconst devops  = $('Agent DevOps/Deploy').first().json;\nconst deployUrl = devops.deployment_url || devops.service_url || devops.url\n  || `http://167.86.93.31:${initial.environment === 'production' ? '3000' : '3001'}`;\nreturn [{\n  json: {\n    task_id:     initial.task_id,\n    environment: initial.environment,\n    service_url: deployUrl,\n    deployed_at: devops.deployed_at || new Date().toISOString(),\n    simulate:    \"healthy\"\n  }\n}];"
+        "jsCode": "// ── Suivi réel du pipeline -> panel (jalon « monitoring ») — ne bloque jamais ──\ntry {\n  let __tid = null;\n  try { __tid = $('Validate Input').first().json.task_id; } catch (e) {}\n  if (!__tid) { try { const __w = $('Webhook').first().json; __tid = (__w.body && __w.body.task_id) || __w.task_id || null; } catch (e) {} }\n  let __prev = {};\n  try { __prev = ($input.first() || {}).json || {}; } catch (e) {}\n  const __extra = (function () { try { return null; } catch (e) { return null; } })();\n  if (__tid) await this.helpers.httpRequest({\n    method: 'POST', url: ($env.PANEL_PROGRESS_URL || 'http://forge-panel:3001/progress'),\n    body: { task_id: String(__tid), stage: 'monitoring', kind: 'start',\n      prev_status: __prev.status || __prev.verdict || __prev.decision || null,\n      prev_summary: (typeof __prev.summary === 'string') ? __prev.summary.slice(0, 200) : null,\n      extra: __extra, ts: Date.now() },\n    json: true, timeout: 1500 });\n} catch (e) {}\n\n// L'instance d'épreuve produite par l'agent DevOps 1.3. Sans elle, les agents\n// dynamiques répondent ERROR : c'est voulu, ils ne doivent rien inventer.\nlet _trial = null;\ntry { _trial = ($('Agent DevOps/Deploy').first().json || {}).trial || null; } catch (e) {}\n\nconst initial = $('Validate Input').first().json;\nreturn [{\n  json: {\n    task_id: initial.task_id,\n    environment: initial.environment,\n    trial: _trial,\n    thresholds: { response_time_ms: 2000, availability_percent: 99, memory_mb: 256 }\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -503,41 +503,7 @@
     },
     {
       "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "8ebfc90c-b978-4b9e-850c-a31a2d3a519a",
-              "leftValue": "={{ $json.monitoring_status }}",
-              "rightValue": "HEALTHY",
-              "operator": {
-                "type": "string",
-                "operation": "equals",
-                "name": "filter.operator.equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        -221232,
-        -24288
-      ],
-      "id": "f8be117d-0708-434f-8e86-4286e2b28f24",
-      "name": "If HEALTHY"
-    },
-    {
-      "parameters": {
-        "jsCode": "const initial    = $('Validate Input').first().json;\nconst devops     = $('Agent DevOps/Deploy').first().json;\nconst monitoring = $('Agent Monitoring').first().json;\nconst deployUrl  = devops.deployment_url || devops.service_url || devops.url || 'http://167.86.93.31:3001';\nreturn [{\n  json: {\n    task_id:     initial.task_id,\n    environment: initial.environment,\n    service: {\n      url:       deployUrl,\n      framework: initial.framework,\n      language:  initial.language,\n      status:    monitoring.monitoring_status || 'HEALTHY'\n    },\n    thresholds: {\n      max_cost_per_hour_usd: 0.5,\n      max_response_time_ms:  1000,\n      max_cpu_percent:       80,\n      max_memory_percent:    85\n    },\n    simulate: \"\"\n  }\n}];"
+        "jsCode": "// L'instance d'épreuve produite par l'agent DevOps 1.3. Sans elle, les agents\n// dynamiques répondent ERROR : c'est voulu, ils ne doivent rien inventer.\nlet _trial = null;\ntry { _trial = ($('Agent DevOps/Deploy').first().json || {}).trial || null; } catch (e) {}\n\nconst initial = $('Validate Input').first().json;\n// Les routes réelles de l'application : mesurer /health seule ne dirait rien du\n// coût d'une liste avec jointures. On les prend du modèle de l'Architect.\nlet _stores = [];\ntry {\n  const a = $('Agent Architect').first().json || {};\n  _stores = (a.artifacts && a.artifacts.stores) || a.stores || (a.architecture && a.architecture.stores) || [];\n} catch (e) {\n  try {\n    const b = $('Build Architect Payload').first().json || {};\n    _stores = (b.architecture && b.architecture.stores) || b.stores || [];\n  } catch (e2) { _stores = []; }\n}\nreturn [{\n  json: {\n    task_id: initial.task_id,\n    environment: initial.environment,\n    trial: _trial,\n    stores: (_stores || []).slice(0, 5).map(function (s) { return { name: s.name || s.store_name }; }),\n    thresholds: { response_time_ms: 2000, cpu_percent: 85, memory_mb: 256 }\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -571,7 +537,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const initial    = $('Validate Input').first().json;\nconst devops     = $('Agent DevOps/Deploy').first().json;\nconst monitoring = $('Agent Monitoring').first().json;\nconst deployUrl  = devops.deployment_url || devops.service_url || devops.url || 'http://167.86.93.31:3001';\nconst monStatus  = monitoring.monitoring_status || 'HEALTHY';\nconst issues     = monitoring.critical_issues   || [];\nreturn [{\n  json: {\n    task_id:     initial.task_id,\n    environment: initial.environment,\n    incident: {\n      type:             monStatus === 'HEALTHY' ? 'none' : 'performance',\n      severity:         monStatus === 'HEALTHY' ? 'low'  : 'high',\n      service_url:      deployUrl,\n      error_message:    issues.map(i => i.description || i).join(', ') || 'Aucun incident',\n      duration_minutes: monStatus === 'HEALTHY' ? 0 : 5\n    },\n    monitoring_report: { status: monStatus, violations: issues }\n  }\n}];"
+        "jsCode": "// L'instance d'épreuve produite par l'agent DevOps 1.3. Sans elle, les agents\n// dynamiques répondent ERROR : c'est voulu, ils ne doivent rien inventer.\nlet _trial = null;\ntry { _trial = ($('Agent DevOps/Deploy').first().json || {}).trial || null; } catch (e) {}\n\nconst initial = $('Validate Input').first().json;\n// L'incident n'est plus FABRIQUÉ ici à partir du statut de supervision : l'agent\n// va observer les journaux et l'état du processus de l'instance lui-même.\nreturn [{\n  json: {\n    task_id: initial.task_id,\n    environment: initial.environment,\n    trial: _trial\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1605,7 +1571,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Corps de l'appel « Agent Monitoring » — construit dans un nœud Code car $('…').first()\n// ne se résout pas dans un champ body d'httpRequest (règle R2, prouvée par capture).\n// Le nœud HTTP envoie ={{ JSON.stringify($json) }} : format éprouvé (DAST, Go/No-Go).\nconst __j = $input.first().json;\nreturn [{ json: ({\n  task_id:     $('Validate Input').first().json.task_id,\n  environment: $('Validate Input').first().json.environment,\n  service_url: ($env.PUBLIC_APP_URL || 'http://localhost:3000'),\n  deployed_at: $('Agent DevOps/Deploy').first().json.deployed_at || new Date().toISOString(),\n  simulate:    'healthy'\n}) }];"
+        "jsCode": "// Corps de l'appel « Agent Monitoring » — construit dans un nœud Code car\n// $('…').first() ne se résout pas dans un champ body d'httpRequest (règle R2).\n// `simulate` a disparu du contrat : l'agent mesure l'instance, il ne la devine plus.\nconst __j = $input.first().json;\nreturn [{ json: {\n  task_id: __j.task_id,\n  environment: __j.environment,\n  trial: __j.trial,\n  thresholds: __j.thresholds\n} }];\n"
       },
       "id": "4d2f47e1-bfa7-48f7-9323-caa8509a43d2",
       "name": "Body — Monitoring",
@@ -1618,7 +1584,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Corps de l'appel « Agent Cost & Performance » — construit dans un nœud Code car $('…').first()\n// ne se résout pas dans un champ body d'httpRequest (règle R2, prouvée par capture).\n// Le nœud HTTP envoie ={{ JSON.stringify($json) }} : format éprouvé (DAST, Go/No-Go).\nconst __j = $input.first().json;\nreturn [{ json: ({\n  task_id:     $('Validate Input').first().json.task_id,\n  environment: $('Validate Input').first().json.environment,\n  service: {\n    url:       ($env.PUBLIC_APP_URL || 'http://localhost:3000'),\n    framework: $('Validate Input').first().json.framework,\n    language:  $('Validate Input').first().json.language,\n    status:    $('Agent Monitoring').first().json.monitoring_status || 'HEALTHY'\n  },\n  thresholds: {\n    max_cost_per_hour_usd: 0.5,\n    max_response_time_ms:  1000,\n    max_cpu_percent:       80,\n    max_memory_percent:    85\n  },\n  simulate: \"\"\n}) }];"
+        "jsCode": "// Corps de l'appel « Agent Cost & Performance » (règle R2).\nconst __j = $input.first().json;\nreturn [{ json: {\n  task_id: __j.task_id, environment: __j.environment,\n  trial: __j.trial, stores: __j.stores, thresholds: __j.thresholds\n} }];\n"
       },
       "id": "716b1e41-abd6-4676-b8e2-c7cf3b0b330b",
       "name": "Body — Cost & Performance",
@@ -1631,7 +1597,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Corps de l'appel « Agent Runtime Feedback » — construit dans un nœud Code car $('…').first()\n// ne se résout pas dans un champ body d'httpRequest (règle R2, prouvée par capture).\n// Le nœud HTTP envoie ={{ JSON.stringify($json) }} : format éprouvé (DAST, Go/No-Go).\nconst __j = $input.first().json;\nreturn [{ json: ({\n  task_id:     $('Validate Input').first().json.task_id,\n  environment: $('Validate Input').first().json.environment,\n  incident: {\n    type:             'none',\n    severity:         'low',\n    service_url:      ($env.PUBLIC_APP_URL || 'http://localhost:3000'),\n    error_message:    'Aucun incident',\n    duration_minutes: 0\n  },\n  monitoring_report: {\n    status:     $('Agent Monitoring').first().json.monitoring_status || 'HEALTHY',\n    violations: $('Agent Monitoring').first().json.critical_issues   || []\n  }\n}) }];"
+        "jsCode": "// Corps de l'appel « Agent Runtime Feedback » (règle R2).\nconst __j = $input.first().json;\nreturn [{ json: { task_id: __j.task_id, environment: __j.environment, trial: __j.trial } }];\n"
       },
       "id": "6bd9951c-f3bd-464e-bddd-752c2f314895",
       "name": "Body — Runtime Feedback",
@@ -1680,6 +1646,37 @@
         -221656,
         -23940
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Démontage de l'instance d'épreuve. Le socle la détruirait de toute façon à\n// l'échéance de sa durée de vie — c'est le filet — mais la laisser vivre\n// jusque-là occuperait un port et de la mémoire pour rien.\nlet _t = null;\ntry { _t = ($('Agent DevOps/Deploy').first().json || {}).trial || null; } catch (e) {}\nconst socle = String((_t && _t.socle_url) || $env.TRIAL_URL || $env.DEPLOY_URL || '').replace(/\\/+$/, '');\nreturn [{ json: {\n  teardown_url: (_t && _t.trial_id && socle) ? (socle + '/trial/' + _t.trial_id) : null,\n  trial_id: (_t && _t.trial_id) || null,\n  skip: !(_t && _t.trial_id && socle)\n} }];\n"
+      },
+      "id": "build-démontage",
+      "name": "Build Démontage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -220748,
+        -24108
+      ]
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ $json.teardown_url || \"http://127.0.0.1:1/aucune-instance\" }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "démontage-de-l'instance",
+      "name": "Démontage de l'instance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -220568,
+        -24108
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "pinData": {},
@@ -1828,11 +1825,6 @@
             "node": "Build Secrets Payload",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Build DAST Payload",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -1888,17 +1880,6 @@
             "node": "Merge1",
             "type": "main",
             "index": 0
-          }
-        ]
-      ]
-    },
-    "Agent DAST": {
-      "main": [
-        [
-          {
-            "node": "Merge1",
-            "type": "main",
-            "index": 2
           }
         ]
       ]
@@ -2002,23 +1983,10 @@
       "main": [
         [
           {
-            "node": "If HEALTHY",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "If HEALTHY": {
-      "main": [
-        [
-          {
             "node": "Build Cost Payload",
             "type": "main",
             "index": 0
-          }
-        ],
-        [
+          },
           {
             "node": "Build Runtime Payload",
             "type": "main",
@@ -2075,7 +2043,7 @@
       "main": [
         [
           {
-            "node": "Build Doc Payload",
+            "node": "Build DAST Payload",
             "type": "main",
             "index": 0
           }
@@ -2813,6 +2781,39 @@
         [
           {
             "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent DAST": {
+      "main": [
+        [
+          {
+            "node": "Build Démontage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Démontage": {
+      "main": [
+        [
+          {
+            "node": "Démontage de l'instance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Démontage de l'instance": {
+      "main": [
+        [
+          {
+            "node": "Build Doc Payload",
             "type": "main",
             "index": 0
           }
