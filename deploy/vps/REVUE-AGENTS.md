@@ -46,12 +46,12 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Exécutions | 68 |
 | Plantages | 0 |
 | Faux succès (succès sur entrée dégradée, hors exceptions déclarées) | 0 |
-| Applications générées rejouées | 6 |
-| Tests des applications | 84 |
+| Applications générées rejouées | 7 |
+| Tests des applications | 98 |
 | Applications en échec | 0 |
-| Socle d'épreuve — vérifications | 96 |
+| Socle d'épreuve — vérifications | 105 |
 | Socle d'épreuve — en échec | 0 |
-| Orchestrateur — vérifications (5 scénarios) | 32 |
+| Orchestrateur — vérifications (5 scénarios) | 37 |
 | Orchestrateur — en échec | 0 |
 | Orchestrateur — constats connus non résolus | 0 |
 
@@ -59,7 +59,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 
 | Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |
 |---|---|---|---|
-| **Architect** | `5.15` | ok+ok → PASS · ok+down → PASS · ok+garbage → PASS · vide+ok → PASS · illisible+ok → PASS | succès attendu : le modèle vide produit une architecture vide mais valide — le Linter bloque en amont |
+| **Architect** | `5.16` | ok+ok → PASS · ok+down → PASS · ok+garbage → PASS · vide+ok → PASS · illisible+ok → PASS | succès attendu : le modèle vide produit une architecture vide mais valide — le Linter bloque en amont |
 | **Code Review** | `5.2` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **Cost & Performance** | `2.0` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR partout est ATTENDU ici, pour la même raison que la supervision. Preuve réelle dans `bench/socle.js` : temps de réponse mesurés sur les vraies routes, mémoire et processeur lus sur le processus. |
 | **DAST** | `2.0` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR partout est ATTENDU ici : l'agent n'analyse plus de motifs dans un fichier, il interroge une instance vivante, et ce banc ne lui en fournit aucune. Sa preuve réelle est produite par `bench/socle.js` : 14 contrôles et ~48 requêtes réelles contre l'instance que DevOps vient de déployer. |
@@ -88,87 +88,97 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | `seuil-sans-role` | ok | 13 | 0 |
 | `sfd` | ok | 15 | 0 |
 | `todo` | ok | 12 | 0 |
+| `unicite` | ok | 14 | 0 |
 | `v14` | ok | 16 | 0 |
 
-**Socle d'épreuve** (banc `socle.js` — biblio, diaspo, seuil-sans-role, sfd, todo, v14)
+**Socle d'épreuve** (banc `socle.js` — biblio, diaspo, seuil-sans-role, sfd, todo, unicite, v14)
 
 | Vérification | Résultat |
 |---|---|
 | le socle s'annonce prêt sur /health | ok — lanceur « process » — démon Docker injoignable — repli processus, isolement réduit, 141 modules figés |
-| biblio : l'instance éphémère démarre et répond | ok — 13 fichiers, port 41539, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| biblio : l'instance éphémère démarre et répond | ok — 13 fichiers, port 37927, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | biblio : aucune dépendance absente de l'exécutif figé | ok |
-| biblio : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 7099 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| biblio : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 6370 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | biblio : l'application passe ses tests dans l'instance | ok |
 | biblio : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| biblio : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:41539/api/me' |
+| biblio : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:37927/api/me' |
 | biblio : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | biblio : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| biblio : démontage effectif (processus, port, dossier) | ok — port 41539 |
-| diaspo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 45327, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| biblio : démontage effectif (processus, port, dossier) | ok — port 37927 |
+| diaspo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 46833, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | diaspo : aucune dépendance absente de l'exécutif figé | ok |
-| diaspo : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 10100 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| diaspo : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 8977 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | diaspo : l'application passe ses tests dans l'instance | ok |
 | diaspo : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| diaspo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:45327/api/me' |
+| diaspo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:46833/api/me' |
 | diaspo : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | diaspo : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| diaspo : démontage effectif (processus, port, dossier) | ok — port 45327 |
-| seuil-sans-role : l'instance éphémère démarre et répond | ok — 13 fichiers, port 44451, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| diaspo : démontage effectif (processus, port, dossier) | ok — port 46833 |
+| seuil-sans-role : l'instance éphémère démarre et répond | ok — 13 fichiers, port 42419, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | seuil-sans-role : aucune dépendance absente de l'exécutif figé | ok |
-| seuil-sans-role : les tests s'exécutent vraiment | ok — 13 tests, 13 réussis, 0 en échec, 7749 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| seuil-sans-role : les tests s'exécutent vraiment | ok — 13 tests, 13 réussis, 0 en échec, 6793 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | seuil-sans-role : l'application passe ses tests dans l'instance | ok |
 | seuil-sans-role : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| seuil-sans-role : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:44451/api/me' |
+| seuil-sans-role : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:42419/api/me' |
 | seuil-sans-role : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | seuil-sans-role : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| seuil-sans-role : démontage effectif (processus, port, dossier) | ok — port 44451 |
-| sfd : l'instance éphémère démarre et répond | ok — 13 fichiers, port 33107, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| seuil-sans-role : démontage effectif (processus, port, dossier) | ok — port 42419 |
+| sfd : l'instance éphémère démarre et répond | ok — 13 fichiers, port 44761, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | sfd : aucune dépendance absente de l'exécutif figé | ok |
-| sfd : les tests s'exécutent vraiment | ok — 15 tests, 15 réussis, 0 en échec, 8822 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| sfd : les tests s'exécutent vraiment | ok — 15 tests, 15 réussis, 0 en échec, 7763 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | sfd : l'application passe ses tests dans l'instance | ok |
 | sfd : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| sfd : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:33107/api/me' |
+| sfd : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:44761/api/me' |
 | sfd : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | sfd : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| sfd : démontage effectif (processus, port, dossier) | ok — port 33107 |
-| todo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 45519, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| sfd : démontage effectif (processus, port, dossier) | ok — port 44761 |
+| todo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 43755, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | todo : aucune dépendance absente de l'exécutif figé | ok |
-| todo : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 7142 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| todo : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 6231 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | todo : l'application passe ses tests dans l'instance | ok |
 | todo : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| todo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:45519/api/me' |
+| todo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:43755/api/me' |
 | todo : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | todo : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| todo : démontage effectif (processus, port, dossier) | ok — port 45519 |
-| v14 : l'instance éphémère démarre et répond | ok — 13 fichiers, port 36819, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| todo : démontage effectif (processus, port, dossier) | ok — port 43755 |
+| unicite : l'instance éphémère démarre et répond | ok — 13 fichiers, port 45831, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| unicite : aucune dépendance absente de l'exécutif figé | ok |
+| unicite : les tests s'exécutent vraiment | ok — 14 tests, 14 réussis, 0 en échec, 7173 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| unicite : l'application passe ses tests dans l'instance | ok |
+| unicite : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
+| unicite : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:45831/api/me' |
+| unicite : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
+| unicite : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
+| unicite : démontage effectif (processus, port, dossier) | ok — port 45831 |
+| v14 : l'instance éphémère démarre et répond | ok — 13 fichiers, port 40189, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | v14 : aucune dépendance absente de l'exécutif figé | ok |
-| v14 : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 10127 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| v14 : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 8983 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | v14 : l'application passe ses tests dans l'instance | ok |
 | v14 : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| v14 : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:36819/api/me' |
+| v14 : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:40189/api/me' |
 | v14 : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | v14 : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| v14 : démontage effectif (processus, port, dossier) | ok — port 36819 |
+| v14 : démontage effectif (processus, port, dossier) | ok — port 40189 |
 | (agent DevOps) l'agent DevOps s'exécute sans plantage | ok |
 | (agent DevOps) l'agent DevOps déploie réellement et le prouve | ok — statut PASS, preuve « exécution réelle », score 100 |
-| (agent DevOps) l'agent DevOps fait exécuter les tests de l'application | ok — 16/16 réussis en 10351 ms |
-| (agent DevOps) l'agent DevOps transmet l'instance aux agents suivants | ok — 14b06618e8d5 → http://127.0.0.1:34645, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| (agent DevOps) l'agent DevOps fait exécuter les tests de l'application | ok — 16/16 réussis en 9126 ms |
+| (agent DevOps) l'agent DevOps transmet l'instance aux agents suivants | ok — 3b0008d782f9 → http://127.0.0.1:37691, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | (agent DevOps) la réponse ne contient plus de marqueur « simulated » | ok |
 | (observation) Monitoring : s'exécute sans plantage | ok |
 | (observation) Monitoring : mesure réellement l'instance et conclut | ok — statut PASS, score 100 |
-| (observation) Monitoring : dit sur quoi repose sa mesure | ok — 8 sondes HTTP réelles sur l'instance 14b06618e8d5 |
+| (observation) Monitoring : dit sur quoi repose sa mesure | ok — 8 sondes HTTP réelles sur l'instance 3b0008d782f9 |
 | (observation) Monitoring : plus de marqueur « simulated » | ok |
 | (observation) Monitoring : déclare ce qu'il n'a pas pu mesurer | ok — 0 incident(s) |
 | (observation) Monitoring : sans instance → ERROR, aucun score inventé (R5) | ok — statut ERROR, score null |
 | (observation) Coût & Performance : s'exécute sans plantage | ok |
 | (observation) Coût & Performance : mesure réellement l'instance et conclut | ok — statut PASS, score 97 |
-| (observation) Coût & Performance : dit sur quoi repose sa mesure | ok — 3 requêtes réelles sur 1 route(s) de l'instance 14b06618e8d5, consommation lue sur le processus (/proc) |
+| (observation) Coût & Performance : dit sur quoi repose sa mesure | ok — 3 requêtes réelles sur 1 route(s) de l'instance 3b0008d782f9, consommation lue sur le processus (/proc) |
 | (observation) Coût & Performance : plus de marqueur « simulated » | ok |
 | (observation) Coût & Performance : déclare ce qu'il n'a pas pu mesurer | ok — coût monétaire (aucun tarif déclaré) |
 | (observation) Coût & Performance : sans instance → ERROR, aucun score inventé (R5) | ok — statut ERROR, score null |
 | (observation) Exploitation : s'exécute sans plantage | ok |
 | (observation) Exploitation : mesure réellement l'instance et conclut | ok — statut PASS, score 100 |
-| (observation) Exploitation : dit sur quoi repose sa mesure | ok — état du processus et 1 ligne(s) de journal de l'instance 14b06618e8d5, 5 sondes de santé |
+| (observation) Exploitation : dit sur quoi repose sa mesure | ok — état du processus et 1 ligne(s) de journal de l'instance 3b0008d782f9, 5 sondes de santé |
 | (observation) Exploitation : plus de marqueur « simulated » | ok |
 | (observation) Exploitation : déclare ce qu'il n'a pas pu mesurer | ok — 0 incident(s) |
 | (observation) Exploitation : sans instance → ERROR, aucun score inventé (R5) | ok — statut ERROR, score null |
@@ -188,8 +198,8 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | (agent DevOps) l'agent DevOps ne plante pas quand le socle est injoignable | ok |
 | (agent DevOps) socle injoignable → ERROR, jamais un succès (R5) | ok — statut ERROR, score 0 |
 | (filets) une instance abandonnée meurt d'elle-même à l'échéance | ok |
-| (filets) son port est refermé aussi | ok — port 41791 |
-| (filets) l'extinction du service démonte les instances encore vivantes | ok — port 45405 |
+| (filets) son port est refermé aussi | ok — port 42263 |
+| (filets) l'extinction du service démonte les instances encore vivantes | ok — port 37495 |
 
 <!-- MESURES:FIN -->
 
@@ -203,7 +213,7 @@ Note : A = fiable en production · B = fiable, réserves mineures · C = simulé
 |---|---|---|---|---|---|
 | **Spec Linter** 1.6 | Bloque une spec inexploitable avant toute dépense LLM | Plantait sur un corps illisible ; réponse sans `agent`/`status`/`_version` | Corps illisible → `FAIL` motivé ; champs standard | — | A |
 | **Spec Normalizer** 1.25 | Spec libre → modèle structuré (ressources, champs, règles). Depuis le 4/12 : **lecteur déterministe de cahier des charges professionnel** (tableaux « Donnée / Type / Obligatoire / Précision », cellules à la ligne, en-têtes répétés, énumérations, acteurs, règles métier) | Une réponse LLM illisible donnait `normalized:false` sans ressources (la suite partait à vide) ; plantage sur corps illisible ; LLM sans délai | Réponse illisible → même repli déterministe que LLM en panne, marqué `degraded` ; `status` explicite ; délai 3 min ; lecteur de document structuré intégré à `Parse Input` | Spec vide acceptée si le LLM répond (le Linter la bloque en amont). **Trou connu : sur le chemin réel, `Parse Output` écrase le lecteur de document par la sortie du LLM** — la structure lue dans le document devrait l'emporter | B |
-| **Architect** 5.15 | Modèle → architecture (stores, endpoints). Plafond porté à 8 ressources, les ressources écartées sont déclarées (`warnings` + `deferred`) au lieu d'être perdues en silence ; transmet règles métier, exigences non fonctionnelles et champs serveur | Chemin déterministe sain (aucun appel LLM quand le contexte est riche) ; prompt LLM encore « auth: none, database: none » ; retry sans délai ; plafond de 6 ressources silencieux | Prompt aligné (JWT, SQLite) ; `status` explicite ; délai ; plafond 8 + omissions déclarées | Reste proche d'un passe-plat : ne décide ni index, ni unicité, ni cardinalité, et ne produit ni `openapi.json` ni `architecture.md` (tâche 2.3 de la feuille de route) | B |
+| **Architect** 5.16 | **Porte de vraies décisions** : index, unicité, cardinalités — chacune motivée. Produit `openapi.json` (3.1) et un `architecture.md` complet | Était un passe-plat : convertissait mécaniquement ressources → stores et endpoints, sans décider. `architecture.md` contenait **une phrase**, `api_spec.json` une liste d'URL, et **aucun de ces fichiers n'atteignait le livrable**. `auth: 'none'`, `database: 'none'` contredisaient le code réellement généré | 4/12 : trois décisions déterministes et déclarées — index (clés étrangères, colonne propriétaire), **unicité** des identifiants naturels (par convention de nom, ou par règle métier explicite qui l'emporte), cardinalités déduites des clés étrangères. `openapi.json` complet (schémas, `readOnly` sur les champs imposés, énumérations, bornes, 401/403/409 réels, sécurité par cookie). `architecture.md` : champs, relations, décisions avec leur motif, interface, rôles, exigences non fonctionnelles, hors-périmètre. `auth: 'jwt-cookie'`, `database: 'sqlite'`. Ses fichiers entrent enfin dans le ZIP | Les décisions portent sur le modèle ; un arbitrage de performance mesuré (quel index sert vraiment) demanderait les mesures du socle | A |
 | **Version Manager** 1.2 | Analyse une demande d'amélioration | Sortie sans version ni statut | Version et statut portés par la réponse | — | B |
 | **ZIP Analyzer** 2.5 | Lit une app existante (mode amélioration) | Sortie sans version ni statut | Idem | Sans ZIP, répond PASS (n'est appelé qu'avec un ZIP) | B |
 
@@ -342,6 +352,25 @@ est servie par le même serveur), et une origine distincte doit être déclarée
 `CORS_ORIGINS`. Les 6 applications du banc repassent leurs 84 tests, et le DAST confirme la
 disparition du constat. **C'est l'argument central du mémoire** : une analyse dynamique réelle
 trouve ce qu'aucune lecture de code n'avait vu.
+
+### Lot E : ce que l'absence de décisions cachait
+
+Faire décider l'Architect a mis au jour trois défauts qui n'avaient rien à voir avec lui :
+
+| Défaut | Portée |
+|---|---|
+| Les applications générées n'avaient **aucune contrainte d'unicité métier** : deux comptes pouvaient porter le même numéro, deux membres la même pièce d'identité. Seul `users.username` était unique | Intégrité des données |
+| Une violation de contrainte ressortait en **500 « Erreur interne »** : le client ne pouvait pas distinguer « déjà pris » d'une panne du serveur | Six gestionnaires concernés, désormais reliés à une fonction partagée qui répond **409** |
+| Les tests générés réutilisaient la **même valeur littérale** (`'Exemple'`) à chaque insertion. Poser une contrainte d'unicité les faisait échouer pour une raison étrangère à ce qu'ils éprouvent | Les fixtures suffixent désormais les champs uniques par un compteur |
+
+À noter sur la méthode : les index sur les clés étrangères, eux, **existaient déjà** — je les avais
+crus absents en cherchant dans `server.js` alors que le schéma vit dans `schema.sql`. L'Architect
+les déclare donc et les motive, mais ne les introduit pas.
+
+La contrainte est posée dans la **base** (index unique) et non seulement dans le code : une
+vérification applicative faite avant l'insertion laisse passer deux écritures simultanées, un
+index unique non. Un test généré éprouve le 409, et un septième cas de banc (`unicite`) le garde
+en non-régression.
 
 ## Méthode : le banc d'essai
 

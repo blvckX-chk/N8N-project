@@ -1,0 +1,138 @@
+{
+ "valid": true,
+ "task_id": "t-unicite",
+ "userRequest": "Caisse avec identifiants uniques : le numéro de compte est unique et ne peut pas être réutilisé.",
+ "specs": "Caisse avec identifiants uniques : le numéro de compte est unique et ne peut pas être réutilisé.",
+ "language": "javascript",
+ "framework": "express",
+ "environment": "staging",
+ "project_name": "CaisseUnicite",
+ "architecture": {
+  "stack": "Node.js / Express"
+ },
+ "priority_endpoints": [
+  {
+   "method": "GET",
+   "path": "/health",
+   "description": "health check — retourne {status, uptime}"
+  },
+  {
+   "method": "GET",
+   "path": "/membres",
+   "description": "lister membres"
+  },
+  {
+   "method": "POST",
+   "path": "/membres",
+   "description": "créer membres"
+  },
+  {
+   "method": "GET",
+   "path": "/membres/:id",
+   "description": "lire par id"
+  },
+  {
+   "method": "PUT",
+   "path": "/membres/:id",
+   "description": "modifier par id"
+  },
+  {
+   "method": "DELETE",
+   "path": "/membres/:id",
+   "description": "supprimer par id"
+  },
+  {
+   "method": "GET",
+   "path": "/comptes",
+   "description": "lister comptes"
+  },
+  {
+   "method": "POST",
+   "path": "/comptes",
+   "description": "créer comptes"
+  },
+  {
+   "method": "GET",
+   "path": "/comptes/:id",
+   "description": "lire par id"
+  },
+  {
+   "method": "PUT",
+   "path": "/comptes/:id",
+   "description": "modifier par id"
+  },
+  {
+   "method": "DELETE",
+   "path": "/comptes/:id",
+   "description": "supprimer par id"
+  }
+ ],
+ "stores": {
+  "membre": {
+   "store_name": "membres",
+   "required_fields": [
+    "nom",
+    "telephone",
+    "numero_piece"
+   ],
+   "server_fields": [],
+   "shared": false,
+   "unique_fields": [
+    "numero_piece"
+   ]
+  },
+  "compte": {
+   "store_name": "comptes",
+   "required_fields": [
+    "membre_id",
+    "type_compte",
+    "numero_compte"
+   ],
+   "server_fields": [],
+   "shared": false,
+   "unique_fields": [
+    "numero_compte"
+   ]
+  }
+ },
+ "data_model": {
+  "membre": {
+   "id": "number",
+   "created_at": "string",
+   "nom": "string",
+   "telephone": "string",
+   "numero_piece": "string",
+   "statut_kyc": {
+    "type": "enum",
+    "values": [
+     "en_attente",
+     "verifie"
+    ]
+   }
+  },
+  "compte": {
+   "id": "number",
+   "created_at": "string",
+   "membre_id": "number",
+   "type_compte": {
+    "type": "enum",
+    "values": [
+     "libre",
+     "obligatoire"
+    ]
+   },
+   "numero_compte": "string"
+  }
+ },
+ "shared_resources": [],
+ "roles": [
+  "agent",
+  "admin"
+ ],
+ "permissions": {},
+ "business_rules": [
+  {
+   "rule": "Le numéro de compte est unique et ne peut pas être réutilisé."
+  }
+ ]
+}

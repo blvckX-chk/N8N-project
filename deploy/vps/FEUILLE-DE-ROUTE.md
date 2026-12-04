@@ -35,7 +35,7 @@ lots B1 à B4, et reste de la revue des agents (`REVUE-AGENTS.md`). Chaque ligne
 |---|---|---|---|
 | 2.1 | Rôles exclusifs déclarés dans la spec (voyageur / expéditeur) et écrans dédiés | B4 | M |
 | 2.2 | Règles « avant » (annulation gratuite 24 h avant le départ) et remboursements | B4 | M |
-| 2.3 | **OpenAPI généré** (`openapi.json` + page de documentation interactive) | roadmap B, revue Architect | S |
+| 2.3 | ~~**OpenAPI généré**~~ **Fait le 4/12** (lot E) : `openapi.json` 3.1 déterministe depuis le modèle, avec schémas, champs en lecture seule, énumérations, bornes et les codes 401/403/409 réellement produits. Reste : la page de documentation interactive (servir Swagger UI sur l'instance) | roadmap B, revue Architect | S |
 | 2.4 | i18n français / anglais des interfaces générées | roadmap B | M |
 | 2.5 | Vrai job CI dans le dépôt généré (tests, construction d'image, déploiement) à la place de `echo Deploy` | revue DevOps | S |
 

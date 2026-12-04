@@ -61,7 +61,12 @@ function agentReply(node, over) {
     'Agent Architect': {
       _deterministic_architect: true,
       architecture: { stores: [{ name: 'dossiers', fields: { titre: 'string' } }] },
-      stores: [{ name: 'dossiers', fields: { titre: 'string' } }]
+      stores: [{ name: 'dossiers', fields: { titre: 'string' } }],
+      // Ses livrables étaient produits puis jetés : on vérifie qu'ils arrivent.
+      files: [
+        { path: 'architecture.md', content: '# Architecture\n\nDécisions motivées.' },
+        { path: 'openapi.json', content: '{"openapi":"3.1.0"}' }
+      ]
     },
     'Agent Backend': { files: [{ path: 'server.js', content: '// serveur simulé' }] },
     'Agent Frontend': { files: [{ path: 'frontend/index.html', content: '<!doctype html>' }] },
@@ -245,6 +250,14 @@ async function jouer(nom) {
 
   // ── L'instance d'épreuve doit circuler, et être démontée ─────────────────
   if (nominal) {
+    scope = 'livrable';
+    console.log('\n── livrable ' + '─'.repeat(55));
+    const livres = (((nominal.run.response || {}).results || {}).files || []).map(function (f) { return f.path; });
+    ['architecture.md', 'openapi.json', 'PREUVES.md', 'SECURITY.md', 'start.sh'].forEach(function (p) {
+      check(livres.indexOf(p) >= 0, 'le livrable contient ' + p,
+        livres.indexOf(p) >= 0 ? '' : 'absent — ' + livres.length + ' fichiers livrés : ' + livres.slice(0, 8).join(', '));
+    });
+
     scope = 'instance';
     console.log('\n── circulation de l\'instance d\'épreuve ' + '─'.repeat(26));
     const dyn = ['Agent Monitoring', 'Agent Cost & Performance', 'Agent Runtime Feedback', 'Agent DAST'];
