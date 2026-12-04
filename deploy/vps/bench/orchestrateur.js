@@ -67,7 +67,15 @@ function agentReply(node, over) {
     'Agent Frontend': { files: [{ path: 'frontend/index.html', content: '<!doctype html>' }] },
     'Agent Tests L0': { tests_l0_status: 'PASS' },
     'Agent Code Review': {}, 'Agent QA': {}, 'Agent SAST': {}, 'Agent SCA': {}, 'Agent Secrets': {},
-    'Agent Go/No-Go': { decision: 'CONTINUE', gonogo_decision: 'CONTINUE', risk_score: 5, reliable: true },
+    'Agent Go/No-Go': { decision: 'CONTINUE', gonogo_decision: 'CONTINUE', risk_score: 5, reliable: true, phase: 'statique', verdict_label: 'Barrière de sûreté franchie' },
+    // Le second appel rend un verdict de PHASE DE PREUVE : c'est lui qui porte
+    // le niveau de preuve, et la réponse finale doit s'en servir.
+    'Agent Go/No-Go — Preuve': {
+      decision: 'CONTINUE', phase: 'preuve', proof_level: 'prouve_par_execution',
+      verdict_label: 'Prouvé par exécution', risk_score: 5, reliable: true,
+      proven: ['14/14 tests de l\'application exécutés et réussis', '48 requêtes réelles contre l\'instance'],
+      unproven: []
+    },
     'Agent DevOps/Deploy': {
       proof: 'exécution réelle',
       trial: { trial_id: 'banc-001', base_url: 'http://127.0.0.1:4321', socle_url: 'http://127.0.0.1:4001', status: 'ready', isolation: { mode: 'conteneur' } },
@@ -93,9 +101,12 @@ const SCENARIOS = {
       'Agent Frontend', 'Agent Tests L0', 'Agent Code Review', 'Agent QA', 'Agent SAST',
       'Agent SCA', 'Agent Secrets', 'Agent Go/No-Go', 'Agent DevOps/Deploy',
       'Agent Monitoring', 'Agent Cost & Performance', 'Agent Runtime Feedback', 'Agent DAST',
-      'Agent Documentation', 'Agent Knowledge/Memory'],
-    reponse: function (r) { return r && r.success === true && r.decision === 'CONTINUE'; },
-    attenduTexte: 'réponse de succès, décision CONTINUE'
+      'Agent Go/No-Go — Preuve', 'Agent Documentation', 'Agent Knowledge/Memory'],
+    reponse: function (r) {
+      return r && r.success === true && r.decision === 'CONTINUE'
+        && r.proof_level === 'prouve_par_execution' && (r.unproven || []).length === 0;
+    },
+    attenduTexte: 'succès, décision CONTINUE, verdict « prouvé par exécution »'
   },
   'linter-bloque': {
     titre: 'spécification inexploitable : rien ne doit être généré',
@@ -117,7 +128,8 @@ const SCENARIOS = {
       'Agent Secrets': { status: 'FAIL', critical_issues: [{ severity: 'critical', description: 'clé en clair' }] },
       'Agent Go/No-Go': { decision: 'STOP', gonogo_decision: 'STOP', risk_score: 95, reliable: true }
     },
-    interdits: ['Agent DevOps/Deploy', 'Agent DAST', 'Agent Monitoring', 'Agent Cost & Performance', 'Agent Runtime Feedback'],
+    interdits: ['Agent DevOps/Deploy', 'Agent DAST', 'Agent Monitoring', 'Agent Cost & Performance',
+      'Agent Runtime Feedback', 'Agent Go/No-Go — Preuve'],
     reponse: function (r) { return !!r && r.success !== true; },
     attenduTexte: 'réponse d\'arrêt, aucun déploiement d\'épreuve'
   },
@@ -128,10 +140,19 @@ const SCENARIOS = {
       'Agent DAST': { status: 'ERROR', global_score: null, approved_for_pipeline: false, analysis_mode: 'dynamique', requests_sent: 0 },
       'Agent Monitoring': { status: 'ERROR', monitoring_status: 'ERROR', measured: false, global_score: null },
       'Agent Cost & Performance': { status: 'ERROR', action: 'ERROR', measured: false, global_score: null },
-      'Agent Runtime Feedback': { status: 'ERROR', runtime_status: 'ERROR', observed: false, global_score: null }
+      'Agent Runtime Feedback': { status: 'ERROR', runtime_status: 'ERROR', observed: false, global_score: null },
+      'Agent Go/No-Go — Preuve': {
+        decision: 'CONTINUE', phase: 'preuve', proof_level: 'controle_par_analyse',
+        verdict_label: 'Contrôlé par analyse', risk_score: 60, reliable: false,
+        proven: [],
+        unproven: ['déploiement d\'épreuve : aucune instance', 'tests de l\'application non exécutés',
+          'analyse dynamique non conduite', 'supervision : non mesurée']
+      }
     },
-    reponse: function (r) { return !!r; },
-    attenduTexte: 'une réponse est renvoyée malgré l\'indisponibilité'
+    reponse: function (r) {
+      return !!r && r.proof_level === 'controle_par_analyse' && (r.unproven || []).length > 0;
+    },
+    attenduTexte: 'verdict « contrôlé par analyse », et ce qui n\'est pas prouvé est listé'
   }
 };
 
@@ -185,18 +206,24 @@ async function jouer(nom) {
     JSON.stringify(r.response || null).slice(0, 220));
 
   // Dégradation honnête : quand les agents dynamiques sont en ERROR, le pipeline
-  // ne doit pas se déclarer « réussi » sans nuance. Il devrait répondre
-  // « contrôlé par analyse » et non « prouvé par exécution ».
+  // ne doit pas se déclarer « réussi » sans nuance. C'était un constat connu du
+  // 4 décembre, résolu par le lot D : le verdict porte désormais son niveau de
+  // preuve, et la vérification est de plein droit.
   if (nom === 'socle-indisponible') {
     const rep = r.response || {};
-    const nuance = rep.success !== true || rep.proof_level === 'controle_par_analyse'
-      || /contrôlé par analyse|controle par analyse/i.test(String(rep.summary || ''));
-    gap(nuance,
-      'un socle indisponible ne doit pas donner un succès sans nuance',
-      'réponse : success=' + rep.success + ', décision=' + rep.decision
-      + ' alors que DevOps, DAST, supervision, coût et exploitation sont tous en ERROR'
-      + ' — le verdict devrait distinguer « prouvé par exécution » de « contrôlé par analyse »',
-      'lot D — décision et panel');
+    check(rep.proof_level === 'controle_par_analyse' && rep.success !== undefined,
+      nom + ' : un socle indisponible donne « contrôlé par analyse », pas un succès nu',
+      'niveau de preuve : ' + rep.proof_level + ', verdict « ' + rep.verdict_label + ' », '
+      + (rep.unproven || []).length + ' élément(s) non prouvé(s)');
+    check((rep.unproven || []).length > 0,
+      nom + ' : ce qui n\'a pas pu être prouvé est énuméré dans la réponse',
+      (rep.unproven || []).join(' ; '));
+  }
+  if (nom === 'nominal') {
+    const rep = r.response || {};
+    check(rep.proof_level === 'prouve_par_execution' && (rep.proven || []).length > 0,
+      nom + ' : un parcours complet donne « prouvé par exécution », avec ses preuves',
+      'niveau de preuve : ' + rep.proof_level + ' — ' + (rep.proven || []).join(' ; '));
   }
 
   return { appels: appels, corps: corps, run: r };
@@ -242,6 +269,36 @@ async function jouer(nom) {
     check(demontage.length > 0, 'l\'instance d\'épreuve est démontée en fin de parcours',
       demontage.join(', ') || 'aucun nœud de démontage dans la trace');
   }
+
+  // ── Les jalons envoyés au panel doivent exister dans le panel ───────────
+  // Un jalon inconnu est rejeté en silence par le serveur du panel : l'étape
+  // resterait « en attente » pour toujours, sans message d'erreur. C'est une
+  // dérive facile à introduire en renommant une étape d'un seul côté.
+  scope = '(jalons)';
+  console.log('\n── jalons du panel ' + '─'.repeat(48));
+  const wfJal = JSON.parse(fs.readFileSync(WF, 'utf8'));
+  const emis = new Set();
+  wfJal.nodes.forEach(function (n) {
+    const c = (n.parameters && n.parameters.jsCode) || '';
+    (c.match(/stage: '([a-z_]+)'/g) || []).forEach(function (m) { emis.add(m.slice(8, -1)); });
+  });
+  const tele = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'frontend-forge-ia', 'telemetry.js'), 'utf8');
+  const mTele = tele.match(/const STAGES = \[([\s\S]*?)\];/);
+  const connues = new Set((mTele ? mTele[1] : '').match(/'[a-z_]+'/g) ?
+    (mTele[1].match(/'[a-z_]+'/g) || []).map(function (x) { return x.slice(1, -1); }) : []);
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'frontend-forge-ia', 'public', 'index.html'), 'utf8');
+  const mInfo = html.match(/const STAGE_INFO=\{([\s\S]*?)\n\};/);
+  const affichees = new Set(((mInfo ? mInfo[1] : '').match(/^\s*([a-z_]+):\s*\{/gm) || [])
+    .map(function (x) { return x.trim().replace(/:\s*\{$/, ''); }));
+
+  const inconnuesServeur = [...emis].filter(function (e) { return !connues.has(e); });
+  check(!inconnuesServeur.length,
+    'chaque jalon émis est accepté par le serveur du panel',
+    inconnuesServeur.length ? 'rejetés en silence : ' + inconnuesServeur.join(', ') : [...emis].length + ' jalons');
+  const inconnuesUI = [...emis].filter(function (e) { return e !== 'done' && !affichees.has(e); });
+  check(!inconnuesUI.length,
+    'chaque jalon émis a un libellé dans le panel',
+    inconnuesUI.length ? 'sans libellé : ' + inconnuesUI.join(', ') : [...affichees].length + ' libellés');
 
   const ko = checks.filter(function (c) { return !c.ok; });
   const ouverts = gaps.filter(function (g) { return !g.tenu; });

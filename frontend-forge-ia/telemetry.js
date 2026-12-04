@@ -129,7 +129,10 @@ function summary() {
   };
 }
 
-const STAGES = ['extraction','lint','normalizer','architect','analysis','backend','frontend','tests','verification','security','gonogo','monitoring','docs','done'];
+// « monitoring » reste accepté pour que les générations déjà enregistrées
+// restent lisibles ; les nouvelles émettent « observation ».
+const STAGES = ['extraction','lint','normalizer','architect','analysis','backend','frontend','tests',
+  'verification','security','gonogo_statique','staging','observation','execution','gonogo','monitoring','docs','done'];
 const KINDS = ['start','end','fail','stop'];
 
 function _task(id) {

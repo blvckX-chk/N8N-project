@@ -292,10 +292,12 @@ function realHelperHttp(o) {
           { file: 'Agent_Runtime_Feedback.json', nom: 'Exploitation', flag: 'observed',
             body: { task_id: 'socle-run', trial: r.trial } }
         ];
+        const reelles = {};
         for (const o of obs) {
           const wf2 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', o.file), 'utf8'));
           const run = await n8n.run(wf2, o.body, { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
           const x = run.response || {};
+          reelles[o.nom] = x;
           check(!run.crash, o.nom + ' : s\'exécute sans plantage', run.crash || '');
           check(x[o.flag] === true && x.status === 'PASS',
             o.nom + ' : mesure réellement l\'instance et conclut',
@@ -347,6 +349,69 @@ function realHelperHttp(o) {
           (d.inconclusive || []).map(function (i) { return i.id; }).join(', ') || 'aucun contrôle non concluant');
         check(!/simulated/.test(JSON.stringify(d)), 'la réponse du DAST ne contient plus de marqueur « simulated »');
 
+        // ── La décision finale, sur des mesures réelles ──────────────────
+        // Tout le reste du banc prouve que chaque agent mesure. Celui-ci prouve
+        // que la DÉCISION s'appuie sur ces mesures : « prouvé par exécution »
+        // n'est accordé que si le déploiement, les tests, l'analyse dynamique
+        // et les trois observations ont réellement eu lieu.
+        scope = '(décision finale)';
+        console.log('\n── décision finale, sur mesures réelles ' + '─'.repeat(28));
+        const gwf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', 'Agent_Go_NoGo_V1.1.json'), 'utf8'));
+        const bilan = function (x) {
+          return { status: (x && x.status) || 'SKIP', global_score: (x && x.global_score) == null ? null : x.global_score,
+            critical_issues: (x && x.critical_issues) || [] };
+        };
+        const corpsPreuve = {
+          task_id: 'socle-gonogo', phase: 'preuve',
+          results: {
+            code_review: { status: 'PASS', global_score: 100, critical_issues: [] },
+            qa: { status: 'PASS', global_score: 90, critical_issues: [] },
+            sast: { status: 'PASS', global_score: 95, critical_issues: [] },
+            sca: { status: 'PASS', global_score: 100, critical_issues: [] },
+            secrets: { status: 'PASS', global_score: 100, critical_issues: [] },
+            dast: Object.assign(bilan(d), {
+              analysis_mode: d.analysis_mode, requests_sent: d.requests_sent,
+              findings: d.findings || [], inconclusive: d.inconclusive || []
+            })
+          },
+          execution: {
+            deploy: { status: r.status, isolation: r.trial && r.trial.isolation && r.trial.isolation.mode, trial_id: r.trial && r.trial.trial_id },
+            tests: r.tests,
+            observation: {
+              monitoring: { status: reelles['Monitoring'].status, measured: reelles['Monitoring'].measured === true, proof: reelles['Monitoring'].proof },
+              cost: { status: reelles['Coût & Performance'].status, measured: reelles['Coût & Performance'].measured === true, proof: reelles['Coût & Performance'].proof },
+              runtime: { status: reelles['Exploitation'].status, observed: reelles['Exploitation'].observed === true, proof: reelles['Exploitation'].proof }
+            }
+          }
+        };
+        const gr = await n8n.run(gwf, corpsPreuve, { env: {}, helperHttp: realHelperHttp });
+        const g = gr.response || {};
+        check(!gr.crash, 'la décision finale s\'exécute sans plantage', gr.crash || '');
+        check(g.phase === 'preuve' && g.proof_level === 'prouve_par_execution',
+          'sur des mesures réelles, le verdict est « prouvé par exécution »',
+          'verdict « ' + g.verdict_label + ' », décision ' + g.decision
+          + '\n         preuves : ' + (g.proven || []).join(' ; ')
+          + ((g.unproven || []).length ? '\n         non prouvé : ' + (g.unproven || []).join(' ; ') : ''));
+        check((g.proven || []).length >= 5,
+          'chaque élément prouvé est énuméré (déploiement, tests, dynamique, trois observations)',
+          (g.proven || []).length + ' élément(s)');
+        check(g.results_summary && g.results_summary.dast && g.results_summary.dast.method === 'dynamique',
+          'la décision retient que l\'analyse de sécurité a été dynamique',
+          g.results_summary && g.results_summary.dast
+            ? 'méthode « ' + g.results_summary.dast.method + ' », ' + g.results_summary.dast.requests_sent + ' requêtes'
+            : '');
+
+        // Même décision, mais privée de ses preuves : elle doit se dégrader.
+        const sansPreuve = JSON.parse(JSON.stringify(corpsPreuve));
+        sansPreuve.execution = { deploy: { status: 'ERROR', error: 'socle injoignable' }, tests: null, observation: {} };
+        sansPreuve.results.dast = { status: 'ERROR', global_score: null, critical_issues: [], analysis_mode: 'dynamique', requests_sent: 0 };
+        const gr2 = await n8n.run(gwf, sansPreuve, { env: {}, helperHttp: realHelperHttp });
+        const g2 = gr2.response || {};
+        check(g2.proof_level === 'controle_par_analyse' || g2.proof_level === 'a_retravailler',
+          'privée de preuves, la décision se dégrade au lieu de les supposer',
+          'verdict « ' + g2.verdict_label + ' », ' + (g2.unproven || []).length + ' élément(s) non prouvé(s)');
+
+        scope = '(agent DAST)';
         // Cas négatif : sans instance, le DAST doit refuser de conclure.
         const dko = await n8n.run(dwf, { task_id: 'socle-dast-ko' },
           { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
