@@ -461,12 +461,27 @@ function runTests(t) {
 // `curl` qui la rejoue, pour qu'un constat soit vérifiable à la main.
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
+// Une sonde malformée ne doit jamais faire échouer tout le lot : l'agent perdrait
+// l'ensemble de son analyse à cause d'une seule charge mal formée. Chaque sonde
+// rend donc son propre résultat, erreur comprise.
 function oneProbe(t, q) {
   return new Promise(function (resolve) {
+    // Tout rejet devient le résultat de CETTE sonde, pas une erreur du lot.
+    const refused = function (e) {
+      resolve({
+        label: (q && q.label) || null, method: (q && q.method) || null, path: (q && q.path) || null,
+        error: 'sonde refusée : ' + String((e && e.message) || e).slice(0, 200), ms: 0, repro: null
+      });
+    };
     const asked = String(q.method == null ? 'GET' : q.method).toUpperCase();
     const method = METHODS.indexOf(asked) >= 0 ? asked : 'GET';
     let p = String(q.path || '/');
     if (p[0] !== '/') p = '/' + p;
+    // Une charge d'attaque contient souvent des espaces ("1' OR '1'='1") et Node
+    // refuse ces caractères dans un chemin de requête. On encode UNIQUEMENT ce
+    // qu'il refuse : le serveur visé les décode, donc la charge reste intacte, et
+    // le `curl` rendu porte le chemin réellement envoyé — il rejoue donc bien.
+    p = p.replace(/[^\x21-\xff]/g, function (c) { return encodeURIComponent(c); });
     const data = q.body == null ? null : (typeof q.body === 'string' ? q.body : JSON.stringify(q.body));
     const headers = {};
     Object.keys(q.headers || {}).slice(0, 20).forEach(function (k) {
@@ -477,23 +492,25 @@ function oneProbe(t, q) {
       headers['Content-Length'] = Buffer.byteLength(data);
     }
     const t0 = Date.now();
-    const req = http.request({ host: '127.0.0.1', port: t.port, path: p, method: method, headers: headers, timeout: Math.min(parseInt(q.timeout_ms || 5000, 10) || 5000, 15000) },
-      function (r) {
-        let body = '', bytes = 0;
-        r.on('data', function (c) { bytes += c.length; if (body.length < 8000) body += c.toString('utf8'); });
-        r.on('end', function () {
-          resolve({
-            label: q.label || null, method: method, path: p,
-            status: r.statusCode, headers: r.headers,
-            body: body, body_bytes: bytes, truncated: bytes > body.length,
-            ms: Date.now() - t0, repro: curlOf(t, method, p, headers, data)
+    let req;
+    try {
+      req = http.request({ host: '127.0.0.1', port: t.port, path: p, method: method, headers: headers, timeout: Math.min(parseInt(q.timeout_ms || 5000, 10) || 5000, 15000) },
+        function (r) {
+          let body = '', bytes = 0;
+          r.on('data', function (c) { bytes += c.length; if (body.length < 8000) body += c.toString('utf8'); });
+          r.on('end', function () {
+            resolve({
+              label: q.label || null, method: method, path: p,
+              status: r.statusCode, headers: r.headers,
+              body: body, body_bytes: bytes, truncated: bytes > body.length,
+              ms: Date.now() - t0, repro: curlOf(t, method, p, headers, data)
+            });
           });
         });
-      });
+    } catch (e) { return refused(e); }
     req.on('error', function (e) { resolve({ label: q.label || null, method: method, path: p, error: e.code || e.message, ms: Date.now() - t0, repro: curlOf(t, method, p, headers, data) }); });
     req.on('timeout', function () { req.destroy(); resolve({ label: q.label || null, method: method, path: p, error: 'timeout', ms: Date.now() - t0, repro: curlOf(t, method, p, headers, data) }); });
-    if (data != null) req.write(data);
-    req.end();
+    try { if (data != null) req.write(data); req.end(); } catch (e) { return refused(e); }
   });
 }
 

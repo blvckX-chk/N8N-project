@@ -272,6 +272,48 @@ function realHelperHttp(o) {
         'l\'agent DevOps transmet l\'instance aux agents suivants',
         r.trial ? (r.trial.trial_id + ' → ' + r.trial.base_url + ', isolement « ' + (r.trial.isolation && r.trial.isolation.mode) + ' »') : '');
       check(!/simulated/.test(JSON.stringify(r)), 'la réponse ne contient plus de marqueur « simulated »');
+
+      // ── Le DAST, sur l'instance que DevOps vient de produire ──────────────
+      // La passation entre agents est éprouvée en même temps que l'analyse.
+      scope = '(agent DAST)';
+      console.log('\n── agent DAST (sur l\'instance de DevOps) ' + '─'.repeat(27));
+      if (!r.trial || !r.trial.trial_id) check(false, 'agent DAST', 'DevOps n\'a transmis aucune instance');
+      else {
+        const dwf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', 'Agent_DAST_V1.4.json'), 'utf8'));
+        const dr = await n8n.run(dwf, { task_id: 'socle-dast', trial: r.trial },
+          { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
+        const d = dr.response || {};
+        check(!dr.crash, 'l\'agent DAST s\'exécute sans plantage', dr.crash || '');
+        check(d.analysis_mode === 'dynamique' && d.requests_sent > 20,
+          'le DAST envoie de vraies requêtes à l\'instance',
+          d.checks_run + ' contrôles, ' + d.requests_sent + ' requêtes réelles');
+        check(d.status === 'PASS' || d.status === 'NEEDSIMPROVEMENT',
+          'le DAST conclut sur l\'application générée',
+          'statut ' + d.status + ', score ' + d.global_score + '\n         ' + String(d.summary || '')
+          + (d.error ? '\n         détail : ' + String(d.error) : ''));
+        check(!(d.findings || []).some(function (f) { return f.severity === 'critical'; }),
+          'aucun constat critique sur l\'application générée',
+          (d.findings || []).filter(function (f) { return f.severity === 'critical'; })
+            .map(function (f) { return f.id + ' ' + f.title; }).join(' | ')
+          || ((d.findings || []).length + ' constat(s) non critique(s) : '
+            + (d.findings || []).map(function (f) { return f.severity + '/' + f.id; }).join(', ')));
+        check((d.findings || []).every(function (f) { return !f.repro || String(f.repro).indexOf('curl ') === 0; }),
+          'chaque constat du DAST porte la commande qui le rejoue',
+          (d.findings || []).length ? String((d.findings[0] || {}).repro || '(aucun constat)') : '(aucun constat)');
+        check(Array.isArray(d.inconclusive),
+          'le DAST déclare ce qu\'il n\'a PAS pu éprouver',
+          (d.inconclusive || []).map(function (i) { return i.id; }).join(', ') || 'aucun contrôle non concluant');
+        check(!/simulated/.test(JSON.stringify(d)), 'la réponse du DAST ne contient plus de marqueur « simulated »');
+
+        // Cas négatif : sans instance, le DAST doit refuser de conclure.
+        const dko = await n8n.run(dwf, { task_id: 'socle-dast-ko' },
+          { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
+        const dk = dko.response || {};
+        check(dk.status === 'ERROR' && dk.approved_for_pipeline === false && dk.global_score === null,
+          'sans instance, le DAST répond ERROR et n\'approuve rien (R5)',
+          'statut ' + dk.status + ' — ' + String(dk.summary || ''));
+      }
+      scope = '(agent DevOps)';
       if (r.trial && r.trial.trial_id) await call(apiPort, 'DELETE', '/trial/' + r.trial.trial_id);
 
       // Socle injoignable : l'agent doit le dire, pas l'inventer.

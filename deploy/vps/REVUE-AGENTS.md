@@ -49,7 +49,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Applications générées rejouées | 6 |
 | Tests des applications | 84 |
 | Applications en échec | 0 |
-| Socle d'épreuve — vérifications | 65 |
+| Socle d'épreuve — vérifications | 73 |
 | Socle d'épreuve — en échec | 0 |
 
 **Statut de chaque agent, par cas d'entrée**
@@ -59,7 +59,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | **Architect** | `5.15` | ok+ok → PASS · ok+down → PASS · ok+garbage → PASS · vide+ok → PASS · illisible+ok → PASS | succès attendu : le modèle vide produit une architecture vide mais valide — le Linter bloque en amont |
 | **Code Review** | `5.2` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **Cost & Performance** | `1.2` | ok → PASS · vide → ERROR · illisible → ERROR | — |
-| **DAST** | `1.6` | ok → PASS · vide → ERROR · illisible → ERROR | — |
+| **DAST** | `2.0` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR partout est ATTENDU ici : l'agent n'analyse plus de motifs dans un fichier, il interroge une instance vivante, et ce banc ne lui en fournit aucune. Sa preuve réelle est produite par `bench/socle.js` : 14 contrôles et ~48 requêtes réelles contre l'instance que DevOps vient de déployer. |
 | **DevOps** | `1.3` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR sur le cas nominal est ATTENDU ici : ce banc ne fournit pas de socle d'épreuve, et un déploiement qui n'a pas eu lieu n'est pas un succès (R5). Sa preuve réelle est produite par `bench/socle.js`, qui le rejoue contre un socle vivant. |
 | **Documentation** | `5.12` | ok+ok → PASS · ok+down → WARN · ok+garbage → WARN · vide+ok → ERROR · illisible+ok → ERROR | — |
 | **Go/No-Go** | `1.7` | ok → CONTINUE · erreurs → REWORK · vide → ERROR · illisible → ERROR | — |
@@ -92,70 +92,78 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Vérification | Résultat |
 |---|---|
 | le socle s'annonce prêt sur /health | ok — lanceur « process » — démon Docker injoignable — repli processus, isolement réduit, 141 modules figés |
-| biblio : l'instance éphémère démarre et répond | ok — 13 fichiers, port 44519, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| biblio : l'instance éphémère démarre et répond | ok — 13 fichiers, port 39079, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | biblio : aucune dépendance absente de l'exécutif figé | ok |
-| biblio : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 8138 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| biblio : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 7694 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | biblio : l'application passe ses tests dans l'instance | ok |
 | biblio : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| biblio : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:44519/api/me' |
+| biblio : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:39079/api/me' |
 | biblio : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | biblio : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| biblio : démontage effectif (processus, port, dossier) | ok — port 44519 |
-| diaspo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 35703, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| biblio : démontage effectif (processus, port, dossier) | ok — port 39079 |
+| diaspo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 45861, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | diaspo : aucune dépendance absente de l'exécutif figé | ok |
-| diaspo : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 11416 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| diaspo : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 11469 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | diaspo : l'application passe ses tests dans l'instance | ok |
 | diaspo : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| diaspo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:35703/api/me' |
+| diaspo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:45861/api/me' |
 | diaspo : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | diaspo : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| diaspo : démontage effectif (processus, port, dossier) | ok — port 35703 |
-| seuil-sans-role : l'instance éphémère démarre et répond | ok — 13 fichiers, port 45685, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| diaspo : démontage effectif (processus, port, dossier) | ok — port 45861 |
+| seuil-sans-role : l'instance éphémère démarre et répond | ok — 13 fichiers, port 39185, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | seuil-sans-role : aucune dépendance absente de l'exécutif figé | ok |
-| seuil-sans-role : les tests s'exécutent vraiment | ok — 13 tests, 13 réussis, 0 en échec, 8381 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| seuil-sans-role : les tests s'exécutent vraiment | ok — 13 tests, 13 réussis, 0 en échec, 8309 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | seuil-sans-role : l'application passe ses tests dans l'instance | ok |
 | seuil-sans-role : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| seuil-sans-role : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:45685/api/me' |
+| seuil-sans-role : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:39185/api/me' |
 | seuil-sans-role : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | seuil-sans-role : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| seuil-sans-role : démontage effectif (processus, port, dossier) | ok — port 45685 |
-| sfd : l'instance éphémère démarre et répond | ok — 13 fichiers, port 42181, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| seuil-sans-role : démontage effectif (processus, port, dossier) | ok — port 39185 |
+| sfd : l'instance éphémère démarre et répond | ok — 13 fichiers, port 38991, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | sfd : aucune dépendance absente de l'exécutif figé | ok |
-| sfd : les tests s'exécutent vraiment | ok — 15 tests, 15 réussis, 0 en échec, 10162 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| sfd : les tests s'exécutent vraiment | ok — 15 tests, 15 réussis, 0 en échec, 9779 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | sfd : l'application passe ses tests dans l'instance | ok |
 | sfd : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| sfd : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:42181/api/me' |
+| sfd : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:38991/api/me' |
 | sfd : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | sfd : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| sfd : démontage effectif (processus, port, dossier) | ok — port 42181 |
-| todo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 40619, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| sfd : démontage effectif (processus, port, dossier) | ok — port 38991 |
+| todo : l'instance éphémère démarre et répond | ok — 13 fichiers, port 33649, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | todo : aucune dépendance absente de l'exécutif figé | ok |
-| todo : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 7898 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| todo : les tests s'exécutent vraiment | ok — 12 tests, 12 réussis, 0 en échec, 7551 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | todo : l'application passe ses tests dans l'instance | ok |
 | todo : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| todo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:40619/api/me' |
+| todo : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:33649/api/me' |
 | todo : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | todo : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| todo : démontage effectif (processus, port, dossier) | ok — port 40619 |
-| v14 : l'instance éphémère démarre et répond | ok — 13 fichiers, port 35659, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| todo : démontage effectif (processus, port, dossier) | ok — port 33649 |
+| v14 : l'instance éphémère démarre et répond | ok — 13 fichiers, port 42219, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | v14 : aucune dépendance absente de l'exécutif figé | ok |
-| v14 : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 11142 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
+| v14 : les tests s'exécutent vraiment | ok — 16 tests, 16 réussis, 0 en échec, 10982 ms, réseau : non cloisonné — repli processus (voir la note sur unshare dans trial.js) |
 | v14 : l'application passe ses tests dans l'instance | ok |
 | v14 : un agent obtient de vraies réponses | ok — sante → 200, route-protegee-sans-jeton → 401, injection-sql-sur-connexion → 401, route-inconnue → 404 |
-| v14 : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:35659/api/me' |
+| v14 : chaque réponse repart avec la commande qui la rejoue | ok — curl -i -X GET 'http://127.0.0.1:42219/api/me' |
 | v14 : l'injection SQL sur la connexion ne réussit pas (mesuré) | ok — réponse 401 |
 | v14 : aucune trace d'exécution renvoyée sur erreur | ok — réponse 404 |
-| v14 : démontage effectif (processus, port, dossier) | ok — port 35659 |
+| v14 : démontage effectif (processus, port, dossier) | ok — port 42219 |
 | (agent DevOps) l'agent DevOps s'exécute sans plantage | ok |
 | (agent DevOps) l'agent DevOps déploie réellement et le prouve | ok — statut PASS, preuve « exécution réelle », score 100 |
-| (agent DevOps) l'agent DevOps fait exécuter les tests de l'application | ok — 16/16 réussis en 11404 ms |
-| (agent DevOps) l'agent DevOps transmet l'instance aux agents suivants | ok — 78779dbdf59d → http://127.0.0.1:34299, isolement « processus cloisonné (isolement réduit, déclaré) » |
+| (agent DevOps) l'agent DevOps fait exécuter les tests de l'application | ok — 16/16 réussis en 11230 ms |
+| (agent DevOps) l'agent DevOps transmet l'instance aux agents suivants | ok — 1b72f7d92f54 → http://127.0.0.1:36915, isolement « processus cloisonné (isolement réduit, déclaré) » |
 | (agent DevOps) la réponse ne contient plus de marqueur « simulated » | ok |
+| (agent DAST) l'agent DAST s'exécute sans plantage | ok |
+| (agent DAST) le DAST envoie de vraies requêtes à l'instance | ok — 14 contrôles, 48 requêtes réelles |
+| (agent DAST) le DAST conclut sur l'application générée | ok — statut PASS, score 100 |
+| (agent DAST) aucun constat critique sur l'application générée | ok — 0 constat(s) non critique(s) :  |
+| (agent DAST) chaque constat du DAST porte la commande qui le rejoue | ok — (aucun constat) |
+| (agent DAST) le DAST déclare ce qu'il n'a PAS pu éprouver | ok — A03-XSS |
+| (agent DAST) la réponse du DAST ne contient plus de marqueur « simulated » | ok |
+| (agent DAST) sans instance, le DAST répond ERROR et n'approuve rien (R5) | ok — statut ERROR — Analyse dynamique impossible : aucune instance d'épreuve fournie |
 | (agent DevOps) l'agent DevOps ne plante pas quand le socle est injoignable | ok |
 | (agent DevOps) socle injoignable → ERROR, jamais un succès (R5) | ok — statut ERROR, score 0 |
 | (filets) une instance abandonnée meurt d'elle-même à l'échéance | ok |
-| (filets) son port est refermé aussi | ok — port 37305 |
-| (filets) l'extinction du service démonte les instances encore vivantes | ok — port 43073 |
+| (filets) son port est refermé aussi | ok — port 32907 |
+| (filets) l'extinction du service démonte les instances encore vivantes | ok — port 34073 |
 
 <!-- MESURES:FIN -->
 
@@ -190,7 +198,7 @@ Note : A = fiable en production · B = fiable, réserves mineures · C = simulé
 | **SAST** 5.9 | Règles + Semgrep | Code absent → `FAIL` (« vulnérabilités ») au lieu d'analyse impossible | → `ERROR` | — | A |
 | **SCA** 5.5 | CVE des dépendances (OSV) | Appel OSV sans délai | Délai 20 s | — | A |
 | **Secrets** 5.3 | Secrets dans le code (backend + frontend) | Fuite détectée → FAIL 52, Go/No-Go STOP : conforme | Repli Switch | — | A |
-| **DAST** 1.6 | Motifs OWASP sur `server.js` | Sans code → PASS 100 ; `ERROR` n'avait aucune sortie (webhook muet) | Sans code → `ERROR` ; repli Switch ; méthode « statique » affichée | Pas de test dynamique réel : motifs statiques seulement (tâche 1.2) | C |
+| **DAST** 2.0 | **Analyse dynamique réelle** : interroge l'instance d'épreuve (14 contrôles, ~48 requêtes) | Une base de vulnérabilités **fictives** se déclenchait quand l'URL contenait « vulnerable » ; le reste était de la recherche de motifs dans `server.js` ; sortie `simulated: true` ; en production, `PASS` sans aucune analyse | 4/12 : réécrit. Trois comptes réels créés, découverte de l'application par son méta, puis contrôles envoyés : accès sans session, **IDOR à deux comptes** (lecture, modification, suppression du bien d'autrui), élévation de privilège, injection SQL (contournement d'authentification, message du moteur, erreur 500), script injecté puis relu, en-têtes, CORS, trace d'exécution, attributs du cookie, mot de passe faible, limitation de débit. Chaque constat porte le `curl` qui le rejoue ; ce qui n'a pas pu être éprouvé est listé dans `inconclusive`. `simulate` et `dast_skipped` supprimés : la cible est toujours l'instance d'épreuve, donc le `PASS` de complaisance en production n'existe plus. Sans instance → `ERROR` | Rejeu de l'interface dans un navigateur (l'échappement côté affichage reste hors de portée d'un scan d'API) | A |
 | **Go/No-Go** 1.7 | Décision CONTINUE / REWORK / STOP | Conforme sur tous les cas (sain → CONTINUE, analyse en erreur → REWORK, secret → STOP) | Repli Switch ; version | — | A |
 
 ### Exploitation (après décision)
@@ -230,16 +238,38 @@ déjà** — il ne se déclare plus simulé. Les cinq lignes restantes attendent
 | Agent | Aujourd'hui | « Fonctionnel » signifie |
 |---|---|---|
 | ~~**DevOps**~~ 1.3 | **Fait** : déploie réellement, fait exécuter les tests, rend l'instance aux agents suivants | — |
-| **DAST** 1.6 | Motifs OWASP lus dans `server.js` | Requêtes réelles sur l'instance : en-têtes, cookies, 401/403, IDOR avec deux comptes, injection SQL/XSS, limitation de débit — chaque constat accompagné du `curl` qui le rejoue |
+| ~~**DAST**~~ 2.0 | **Fait** : 14 contrôles dynamiques, ~48 requêtes réelles, IDOR à deux comptes, chaque constat rejouable. **Première exécution réelle = une vraie faille trouvée** (voir ci-dessous) | — |
 | **Monitoring** 1.2 | Score inventé | Interroge `/health` de l'instance, mesure la disponibilité |
 | **Cost & Performance** 1.2 | Score inventé | Mesure les temps de réponse et la mémoire du processus réel |
 | **Runtime Feedback** 1.2 | Score inventé | Lit les journaux et le taux d'erreur de l'instance |
 | **Tests (QA)** — prouvés par analyse | La QA juge le code | ~~Tests exécutés dans l'instance~~ **fait** : exécutés par DevOps 1.3 ; reste à remonter le résultat au Go/No-Go |
 
 Le prérequis commun est donc levé. Ce qui reste n'est plus un problème de conception mais de
-câblage : chaque agent doit cesser d'inventer un score et aller interroger l'instance. L'ordre
-retenu : DAST (le plus important pour un mémoire de sécurité), puis supervision / coût /
-exploitation, puis l'intégration dans l'orchestrateur avec démontage en fin de parcours.
+câblage : chaque agent doit cesser d'inventer un score et aller interroger l'instance. Reste à
+câbler : supervision, coût, exploitation, puis l'intégration dans l'orchestrateur avec démontage
+en fin de parcours.
+
+### Ce que la première analyse dynamique réelle a trouvé
+
+Dès sa première exécution contre une instance vivante, le DAST 2.0 a produit un constat
+**A05-CORS, gravité élevée**, sur l'application générée :
+
+```
+app.use(cors({ origin: true, credentials: true }));
+```
+
+`origin: true` renvoie à l'appelant sa propre origine, et `credentials: true` autorise l'envoi
+des cookies : **n'importe quel site pouvait donc interroger l'API avec la session de la victime
+et lire les réponses.** Le défaut était présent dans *toutes* les applications générées, et
+quatre agents d'analyse statique (Code Review, SAST, QA, l'ancien DAST) ne l'avaient jamais vu —
+parce qu'on ne le voit pas en lisant le code ligne à ligne, on le voit en envoyant une requête
+avec une origine étrangère et en regardant la réponse.
+
+Correction dans le générateur Backend : aucune origine tierce par défaut (l'interface générée
+est servie par le même serveur), et une origine distincte doit être déclarée explicitement par
+`CORS_ORIGINS`. Les 6 applications du banc repassent leurs 84 tests, et le DAST confirme la
+disparition du constat. **C'est l'argument central du mémoire** : une analyse dynamique réelle
+trouve ce qu'aucune lecture de code n'avait vu.
 
 ## Méthode : le banc d'essai
 

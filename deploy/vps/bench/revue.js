@@ -37,7 +37,10 @@ const EXCEPTIONS = {
 const NOTES = {
   'DevOps': 'ERROR sur le cas nominal est ATTENDU ici : ce banc ne fournit pas de socle d\'épreuve, '
     + 'et un déploiement qui n\'a pas eu lieu n\'est pas un succès (R5). Sa preuve réelle est produite '
-    + 'par `bench/socle.js`, qui le rejoue contre un socle vivant.'
+    + 'par `bench/socle.js`, qui le rejoue contre un socle vivant.',
+  'DAST': 'ERROR partout est ATTENDU ici : l\'agent n\'analyse plus de motifs dans un fichier, il interroge '
+    + 'une instance vivante, et ce banc ne lui en fournit aucune. Sa preuve réelle est produite par '
+    + '`bench/socle.js` : 14 contrôles et ~48 requêtes réelles contre l\'instance que DevOps vient de déployer.'
 };
 
 function lire(f) {
