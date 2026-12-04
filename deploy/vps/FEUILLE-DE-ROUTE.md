@@ -97,15 +97,15 @@ défaut de Forge à corriger, pas un défaut du document.
 
 | # | Cahier des charges | Ce qu'il met à l'épreuve | État |
 |---|---|---|---|
-| C1 | **CaisseNumérique** — épargne et crédit d'un SFD | Forme complète d'un cahier des charges : tableaux de champs, exigences numérotées, glossaire | Écrit |
-| C2 | **VigiFlux** — surveillance LBC/FT et déclarations CENTIF | Règles d'agrégat : cumul par personne et par jour, opérations liées, fractionnement, seuils datés | Écrit |
-| C3 | **Dormance** — comptes dormants et restitution des avoirs | Échéances en années (8, 10, 20, 30), pénalité en pourcentage d'un solde, preuve documentaire obligatoire, acteurs externes | Écrit |
-| C4 | **Référence Crédit** — consentements et rapports BIC | Délais en cascade entre trois parties (5, 15, 10, 30, 60 jours), quota annuel par personne, purge par ancienneté | Écrit |
-| C5 | **ÉtatsSFD** — rapport annuel réglementaire | Colonnes calculées (variation, ratios), saisie de masse, contrôles de cohérence, validation hiérarchique, consolidation d'un réseau | Écrit |
-| C6 | **BailPro** — contrats de crédit-bail | Validité conditionnelle d'un enregistrement (nullité si une mention manque), relation tripartite, calculs financiers, délais légaux d'inscription | Écrit |
-| C7 | **Grille SIG** — évaluation comparative des SIG | Notation pondérée, questionnaire dynamique, comparaison côte à côte : forme non-CRUD | Écrit |
-| C8 | **Mutuelle Digitale** — plateforme mutualisée multi-SFD | Cloisonnement multi-institutions : Forge cloisonne par utilisateur, jamais par organisation | Écrit |
-| C9 | **Cap Digital** — pilotage d'un projet de digitalisation | Hiérarchie à trois niveaux, dépendances, avancement calculé, application sans aucun montant | Écrit |
+| C1 | **CaisseNumérique** — épargne et crédit d'un SFD | Forme complète d'un cahier des charges : tableaux de champs, exigences numérotées, glossaire | **Lu et généré** : 6 ressources, 41 règles appliquées, 15/15 tests |
+| C2 | **VigiFlux** — surveillance LBC/FT et déclarations CENTIF | Règles d'agrégat : cumul par personne et par jour, opérations liées, fractionnement, seuils datés | **Lu et généré** : 4 ressources, 31 règles appliquées, 15/15 tests |
+| C3 | **Dormance** — comptes dormants et restitution des avoirs | Échéances en années (8, 10, 20, 30), pénalité en pourcentage d'un solde, preuve documentaire obligatoire, acteurs externes | **Lu et généré** : 6 ressources, 42 règles appliquées, 14/14 tests |
+| C4 | **Référence Crédit** — consentements et rapports BIC | Délais en cascade entre trois parties (5, 15, 10, 30, 60 jours), quota annuel par personne, purge par ancienneté | **Lu et généré** : 5 ressources, 45 règles appliquées, 14/14 tests |
+| C5 | **ÉtatsSFD** — rapport annuel réglementaire | Colonnes calculées (variation, ratios), saisie de masse, contrôles de cohérence, validation hiérarchique, consolidation d'un réseau | **Lu et généré** : 5 ressources, 43 règles appliquées, 14/14 tests |
+| C6 | **BailPro** — contrats de crédit-bail | Validité conditionnelle d'un enregistrement (nullité si une mention manque), relation tripartite, calculs financiers, délais légaux d'inscription | **Lu et généré** : 6 ressources, 46 règles appliquées, 14/14 tests |
+| C7 | **Grille SIG** — évaluation comparative des SIG | Notation pondérée, questionnaire dynamique, comparaison côte à côte : forme non-CRUD | **Lu et généré** : 8 ressources, 38 règles appliquées, 16/16 tests |
+| C8 | **Mutuelle Digitale** — plateforme mutualisée multi-SFD | Cloisonnement multi-institutions : Forge cloisonne par utilisateur, jamais par organisation | **Lu et généré** : 7 ressources, 41 règles appliquées, 14/14 tests |
+| C9 | **Cap Digital** — pilotage d'un projet de digitalisation | Hiérarchie à trois niveaux, dépendances, avancement calculé, application sans aucun montant | **Lu et généré** : 8 ressources, 39 règles appliquées, 16/16 tests |
 
 **Protocole, pour chaque cas :** passer le document dans le pipeline tel quel → relever chaque écart
 (lecture de la spec, modèle compris, code généré, contrôles) → corriger l'agent fautif → **rejouer le
@@ -113,15 +113,27 @@ banc complet et les tests des applications de référence** (DiaspoKoli, bibliot
 CaisseNumérique) pour prouver l'absence de régression → consigner la correction dans `RUNBOOK.md`.
 L'optimisation (coût, durée, parallélisme) vient **après** que les neuf cas passent, pas avant.
 
+**Mesuré le 4 décembre 2026** (extraction PDF réelle par `pdf-parse`, chaîne Normalizer → Architect →
+Backend rejouée au banc, LLM coupé donc chemin déterministe seul) : les neuf documents sont lus, les
+neuf applications se génèrent et **passent la totalité de leurs tests de sécurité et métier
+(132 tests, 0 échec)**. Les quatre applications de référence et les 68 exécutions du banc des agents
+restent au vert.
+
+**Ce qui reste à construire, par cas :** chaque application liste encore 26 à 40 exigences en
+« À implémenter » dans l'en-tête de son `server.js`. Les trois familles qui manquent au générateur :
+règles d'agrégat sur une période (C2), cloisonnement par organisation (C8), colonne calculée à partir
+de plusieurs lignes (C5). Elles sont déclarées, jamais passées sous silence.
+
 **Écarts déjà connus, à traiter comme défauts de Forge :**
-- L'extraction d'un document structuré aplatit les tableaux en lignes de cellules séparées par des
-  tabulations : le Normalizer doit savoir reconnaître un tableau de champs (une ligne = un champ,
-  avec son type, son caractère obligatoire et sa précision).
-- Sur le chemin de repli déterministe (LLM indisponible), un cahier des charges à titres et
-  tableaux produit des ressources parasites tirées des titres et des rôles. Le chemin LLM réel
-  n'a pas encore été mesuré sur ces documents.
-- Aucun agent ne sait aujourd'hui produire une règle d'agrégat (C2), un cloisonnement par
-  organisation (C8), ni une colonne calculée à partir de plusieurs lignes (C5).
+- ~~L'extraction aplatit les tableaux~~ **Corrigé (Normalizer 1.25)** : les tableaux de champs sont
+  reconstitués, y compris cellule qui déborde, en-tête replié et en-tête reporté en haut de page.
+- ~~Ressources parasites tirées des titres~~ **Corrigé** : une phrase d'introduction n'est plus prise
+  pour un en-tête, une ligne numérique n'est plus prise pour un titre, un sigle ne nomme plus une
+  ressource. Le chemin LLM réel reste à mesurer : seul le chemin déterministe est prouvé ici.
+- Règle d'agrégat (C2), cloisonnement par organisation (C8) et colonne calculée (C5) restent à
+  construire dans le générateur.
+- `server.js` atteint 150 ko sur C7 et C8, pour un plafond de lecture QA de 170 ko : au-delà de huit
+  ressources, la revue qualité ne verrait plus tout le code.
 
 ## 3. Ordre conseillé
 

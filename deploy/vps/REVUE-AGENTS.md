@@ -30,8 +30,8 @@ Note : A = fiable en production · B = fiable, réserves mineures · C = simulé
 | Agent | Rôle | Constat | Correction | Reste | Note |
 |---|---|---|---|---|---|
 | **Spec Linter** 1.6 | Bloque une spec inexploitable avant toute dépense LLM | Plantait sur un corps illisible ; réponse sans `agent`/`status`/`_version` | Corps illisible → `FAIL` motivé ; champs standard | — | A |
-| **Spec Normalizer** 1.24 | Spec libre → modèle structuré (ressources, champs, règles) | Une réponse LLM illisible donnait `normalized:false` sans ressources (la suite partait à vide) ; plantage sur corps illisible ; LLM sans délai | Réponse illisible → même repli déterministe que LLM en panne, marqué `degraded` ; `status` explicite ; délai 3 min | Spec vide acceptée si le LLM répond (le Linter la bloque en amont) | A |
-| **Architect** 5.13 | Modèle → architecture (stores, endpoints) | Chemin déterministe sain (aucun appel LLM quand le contexte est riche) ; prompt LLM encore « auth: none, database: none » ; retry sans délai | Prompt aligné (JWT, SQLite) ; `status` explicite ; délai | Le chemin LLM ne produit pas `architecture.md` / `api_spec.json` (avertissement) | B |
+| **Spec Normalizer** 1.25 | Spec libre → modèle structuré (ressources, champs, règles) | Une réponse LLM illisible donnait `normalized:false` sans ressources (la suite partait à vide) ; plantage sur corps illisible ; LLM sans délai | Réponse illisible → même repli déterministe que LLM en panne, marqué `degraded` ; `status` explicite ; délai 3 min | Spec vide acceptée si le LLM répond (le Linter la bloque en amont) | A |
+| **Architect** 5.14 | Modèle → architecture (stores, endpoints) | Chemin déterministe sain (aucun appel LLM quand le contexte est riche) ; prompt LLM encore « auth: none, database: none » ; retry sans délai | Prompt aligné (JWT, SQLite) ; `status` explicite ; délai | Le chemin LLM ne produit pas `architecture.md` / `api_spec.json` (avertissement) | B |
 | **Version Manager** 1.2 | Analyse une demande d'amélioration | Sortie sans version ni statut | Version et statut portés par la réponse | — | B |
 | **ZIP Analyzer** 2.5 | Lit une app existante (mode amélioration) | Sortie sans version ni statut | Idem | Sans ZIP, répond PASS (n'est appelé qu'avec un ZIP) | B |
 
@@ -39,7 +39,7 @@ Note : A = fiable en production · B = fiable, réserves mineures · C = simulé
 
 | Agent | Rôle | Constat | Correction | Reste | Note |
 |---|---|---|---|---|---|
-| **Backend** 6.38 | Génère serveur, base, tests (déterministe) | Entrée vide → application générique PASS 100 | Spécification invalide → `ERROR` ; version de l'app générée préservée | — | A |
+| **Backend** 6.39 | Génère serveur, base, tests (déterministe) | Entrée vide → application générique PASS 100 | Spécification invalide → `ERROR` ; version de l'app générée préservée | — | A |
 | **Frontend** 6.31 | Génère l'interface (déterministe) | Exception non rattrapée sans `userRequest` (webhook en 500) ; entrée vide → PASS | Repli sur le nom du projet ; sans spécification → `ERROR` | Chemin « amélioration par LLM » non rejoué au banc | B |
 | **Tests L0** 1.3 | Contrôle statique de déployabilité | Plantage sur corps illisible ; pas de champ `status` | Corps illisible → `FAIL` ; `status` standard | — | A |
 
