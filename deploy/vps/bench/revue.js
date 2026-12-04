@@ -1,0 +1,103 @@
+// ════════════════════════════════════════════════════════════════════════════
+// Génère la section MESURÉE de REVUE-AGENTS.md depuis les rapports des bancs
+// ----------------------------------------------------------------------------
+// La revue des agents dérivait : les numéros de version étaient mis à jour à la
+// main, donc elle paraissait fraîche alors que son contenu vieillissait. La
+// partie mesurable est désormais produite par les bancs eux-mêmes et réécrite
+// entre deux marqueurs du document. Seuls les jugements (notes, « reste à
+// faire ») restent rédigés.
+//
+//   node deploy/vps/bench/bench.js <app>    # produit report.json
+//   node deploy/vps/bench/apps.js           # produit apps-report.json
+//   node deploy/vps/bench/revue.js          # réécrit la section mesurée
+// ════════════════════════════════════════════════════════════════════════════
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const HERE = __dirname;
+const DOC = path.join(HERE, '..', 'REVUE-AGENTS.md');
+const START = '<!-- MESURES:DEBUT (produit par bench/revue.js — ne pas éditer à la main) -->';
+const END = '<!-- MESURES:FIN -->';
+
+// Statuts qui valent « succès ». Un succès sur une entrée dégradée est suspect.
+const SUCCES = ['PASS', 'CONTINUE', 'HEALTHY', 'OK', 'SUCCESS'];
+// Entrées dégradées, nommées explicitement : tout autre nom de cas est nominal.
+// (Knowledge Memory a des cas nominaux « ecriture » et « lecture » : les compter
+// comme dégradés produisait deux faux positifs.)
+const DEGRADES = ['vide', 'illisible', 'pauvre', 'fuite', 'erreurs', 'corrompu'];
+// Exceptions acceptées, avec leur raison : un succès attendu sur entrée dégradée.
+const EXCEPTIONS = {
+  'Spec Normalizer': 'une spec vide reste acceptée si le LLM répond — le Spec Linter la bloque en amont',
+  'Architect': 'le modèle vide produit une architecture vide mais valide — le Linter bloque en amont',
+  'ZIP Analyzer': "n'est appelé qu'avec un ZIP ; sans ZIP il n'a rien à contredire"
+};
+
+function lire(f) {
+  try { return JSON.parse(fs.readFileSync(path.join(HERE, f), 'utf8')); } catch (e) { return null; }
+}
+
+const agents = lire('report.json');
+const apps = lire('apps-report.json');
+if (!agents) {
+  console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
+  process.exit(2);
+}
+
+let plantages = 0, fauxSucces = [], execs = 0;
+const lignes = [];
+Object.keys(agents).sort().forEach(nom => {
+  const a = agents[nom];
+  const versions = {};
+  const cases = (a.runs || []).map(r => {
+    execs++;
+    if (r.crash) plantages++;
+    if (r._version) versions[r._version] = 1;
+    const degrade = DEGRADES.indexOf(r.cas) >= 0 || ['llm_down', 'llm_garbage'].indexOf(r.llm) >= 0;
+    const succes = SUCCES.indexOf(String(r.status || '').toUpperCase()) >= 0;
+    if (degrade && succes && !EXCEPTIONS[nom]) fauxSucces.push(nom + ' / ' + r.cas + (r.llm && r.llm !== '-' ? ' + ' + r.llm : ''));
+    const et = r.crash ? 'PLANTAGE' : (r.status || '—');
+    return (r.cas + (r.llm && r.llm !== '-' ? '+' + r.llm.replace('llm_', '') : '')) + ' → ' + et;
+  });
+  lignes.push('| **' + nom + '** | `' + (Object.keys(versions).join(', ') || '—') + '` | '
+    + cases.join(' · ') + ' | ' + (EXCEPTIONS[nom] ? 'succès attendu : ' + EXCEPTIONS[nom] : '—') + ' |');
+});
+
+let bloc = START + '\n\n';
+bloc += '### Mesures du ' + new Date().toISOString().slice(0, 10) + '\n\n';
+bloc += '| Mesure | Valeur |\n|---|---|\n';
+bloc += '| Agents rejoués | ' + Object.keys(agents).length + ' |\n';
+bloc += '| Exécutions | ' + execs + ' |\n';
+bloc += '| Plantages | ' + plantages + ' |\n';
+bloc += '| Faux succès (succès sur entrée dégradée, hors exceptions déclarées) | ' + fauxSucces.length
+  + (fauxSucces.length ? ' — ' + fauxSucces.join(', ') : '') + ' |\n';
+if (apps) {
+  bloc += '| Applications générées rejouées | ' + apps.cas.length + ' |\n';
+  bloc += '| Tests des applications | ' + apps.total_tests + ' |\n';
+  bloc += '| Applications en échec | ' + apps.cas_en_echec + ' |\n';
+}
+bloc += '\n**Statut de chaque agent, par cas d\'entrée**\n\n';
+bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception déclarée |\n|---|---|---|---|\n';
+bloc += lignes.join('\n') + '\n';
+if (apps) {
+  bloc += '\n**Applications générées** (banc `apps.js`)\n\n';
+  bloc += '| Cas | État | Tests | Échecs |\n|---|---|---|---|\n';
+  apps.cas.forEach(c => {
+    bloc += '| `' + c.name + '` | ' + c.etat + ' | ' + (c.tests == null ? '—' : c.tests) + ' | ' + (c.fail == null ? '—' : c.fail) + ' |\n';
+  });
+}
+bloc += '\n' + END;
+
+let doc = fs.readFileSync(DOC, 'utf8');
+const i = doc.indexOf(START), j = doc.indexOf(END);
+if (i >= 0 && j > i) doc = doc.slice(0, i) + bloc + doc.slice(j + END.length);
+else {
+  const anchor = '## Agent par agent';
+  const at = doc.indexOf(anchor);
+  doc = at >= 0 ? doc.slice(0, at) + bloc + '\n\n' + doc.slice(at) : doc + '\n\n' + bloc + '\n';
+}
+fs.writeFileSync(DOC, doc);
+console.log('section mesurée réécrite dans ' + path.relative(process.cwd(), DOC));
+console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces.length + ' faux succès'
+  + (apps ? ', ' + apps.total_tests + ' tests d\'applications, ' + apps.cas_en_echec + ' en échec' : ''));
+process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) ? 1 : 0);

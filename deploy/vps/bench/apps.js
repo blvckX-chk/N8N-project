@@ -141,6 +141,9 @@ function parse(out) {
     if (r.detail) console.log('  → ' + r.detail);
   });
   const total = rows.reduce((s, r) => s + (r.tests || 0), 0);
+  // Rapport lisible par `revue.js` : la revue des agents se mesure, elle ne se raconte pas.
+  fs.writeFileSync(path.join(__dirname, 'apps-report.json'),
+    JSON.stringify({ date: new Date().toISOString(), cas: rows, total_tests: total, cas_en_echec: ko }, null, 1));
   console.log('-'.repeat(72));
   console.log(rows.length + ' cas, ' + total + ' tests, ' + ko + ' cas en échec');
   console.log('applications écrites dans ' + OUT);
