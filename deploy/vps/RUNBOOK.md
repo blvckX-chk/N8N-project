@@ -246,6 +246,8 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 
 | Agent | Version | Date | Changement |
 |---|---|---|---|
+| Backend | 6.38 | 2026-12-04 | Statut « seul un administrateur peut le changer » lu dans la spec (valeur initiale et valeurs permises) ; listes de valeurs « le champ est a, b ou c » et dates « dans le futur » appliquées ; bornes appliquées à la ressource nommée dans la règle ; `numero_piece`/`type_piece` ne sont plus des pièces jointes ; noms réservés limités aux vraies collisions (`comptes` n'est plus renommé) ; filtre de doublons moins agressif |
+| Normalizer | 1.24 | 2026-12-04 | Valeurs d'énumération cherchées sur la même ligne (plus de rôles pris pour des statuts) ; nom de projet accentué conservé |
 | Backend | 6.37 | 2026-11-25 | Noms réservés : une ressource `users`/`utilisateurs`/`notifications`/`uploads`… est renommée (`profils`, `alertes`, `documents`) au lieu d'écraser la table interne ; règles de la spec : les cellules de tableau PDF, indicateurs et fragments ne sont plus repris en « À implémenter » ; express ^4.21.2, dotenv ^16.4.5 (CVE modérées d'express 4.18) |
 | QA | 5.16 | 2026-11-25 | Réponse coupée (max_tokens) ou JSON entouré de texte : anomalies complètes récupérées au lieu d'un ERROR ; sortie 8000 jetons, 15 anomalies max ; modèle de secours sur extrait réduit (`FALLBACK_LLM_MAX_INPUT_CHARS`, 24 000 par défaut) ; analyse incomplète → jamais PASS |
 | Tests L0 | 1.3 | 2026-11-25 | Corps illisible : `status` FAIL renvoyé (clé en double supprimée) |
