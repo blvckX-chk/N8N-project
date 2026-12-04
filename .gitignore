@@ -4,3 +4,6 @@ node_modules/
 
 # secrets VPS
 .env.vps
+
+# specifications clients : hors du depot (Drive)
+docs/specs/
