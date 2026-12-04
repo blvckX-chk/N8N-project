@@ -88,6 +88,41 @@ Effort : S ≈ une demi-journée, M ≈ un à deux jours, L ≈ plus de deux jou
 | 0.4 | Page « Preuves » dans le livrable (tests exécutés, DAST, règles appliquées ou non) | Après 1.1–1.2 | S |
 | 0.5 | Gabarits de spécification par domaine ; estimation coût/durée avant lancement | Plus tard | S |
 
+### Priorité 0 bis — Banc de cas réels : neuf cahiers des charges (4 décembre 2026)
+
+Neuf cahiers des charges professionnels ont été rédigés à partir d'un corpus réglementaire réel
+(microfinance UEMOA et Bénin). Ils vivent dans le Drive du projet, **jamais dans ce dépôt**, et ne
+sont **jamais réécrits pour plaire au pipeline** : chaque échec de lecture ou de génération est un
+défaut de Forge à corriger, pas un défaut du document.
+
+| # | Cahier des charges | Ce qu'il met à l'épreuve | État |
+|---|---|---|---|
+| C1 | **CaisseNumérique** — épargne et crédit d'un SFD | Forme complète d'un cahier des charges : tableaux de champs, exigences numérotées, glossaire | Écrit |
+| C2 | **VigiFlux** — surveillance LBC/FT et déclarations CENTIF | Règles d'agrégat : cumul par personne et par jour, opérations liées, fractionnement, seuils datés | Écrit |
+| C3 | **Dormance** — comptes dormants et restitution des avoirs | Échéances en années (8, 10, 20, 30), pénalité en pourcentage d'un solde, preuve documentaire obligatoire, acteurs externes | Écrit |
+| C4 | **Référence Crédit** — consentements et rapports BIC | Délais en cascade entre trois parties (5, 15, 10, 30, 60 jours), quota annuel par personne, purge par ancienneté | Écrit |
+| C5 | **ÉtatsSFD** — rapport annuel réglementaire | Colonnes calculées (variation, ratios), saisie de masse, contrôles de cohérence, validation hiérarchique, consolidation d'un réseau | Écrit |
+| C6 | **BailPro** — contrats de crédit-bail | Validité conditionnelle d'un enregistrement (nullité si une mention manque), relation tripartite, calculs financiers, délais légaux d'inscription | Écrit |
+| C7 | **Grille SIG** — évaluation comparative des SIG | Notation pondérée, questionnaire dynamique, comparaison côte à côte : forme non-CRUD | Écrit |
+| C8 | **Mutuelle Digitale** — plateforme mutualisée multi-SFD | Cloisonnement multi-institutions : Forge cloisonne par utilisateur, jamais par organisation | Écrit |
+| C9 | **Cap Digital** — pilotage d'un projet de digitalisation | Hiérarchie à trois niveaux, dépendances, avancement calculé, application sans aucun montant | Écrit |
+
+**Protocole, pour chaque cas :** passer le document dans le pipeline tel quel → relever chaque écart
+(lecture de la spec, modèle compris, code généré, contrôles) → corriger l'agent fautif → **rejouer le
+banc complet et les tests des applications de référence** (DiaspoKoli, bibliothèque, tâches,
+CaisseNumérique) pour prouver l'absence de régression → consigner la correction dans `RUNBOOK.md`.
+L'optimisation (coût, durée, parallélisme) vient **après** que les neuf cas passent, pas avant.
+
+**Écarts déjà connus, à traiter comme défauts de Forge :**
+- L'extraction d'un document structuré aplatit les tableaux en lignes de cellules séparées par des
+  tabulations : le Normalizer doit savoir reconnaître un tableau de champs (une ligne = un champ,
+  avec son type, son caractère obligatoire et sa précision).
+- Sur le chemin de repli déterministe (LLM indisponible), un cahier des charges à titres et
+  tableaux produit des ressources parasites tirées des titres et des rôles. Le chemin LLM réel
+  n'a pas encore été mesuré sur ces documents.
+- Aucun agent ne sait aujourd'hui produire une règle d'agrégat (C2), un cloisonnement par
+  organisation (C8), ni une colonne calculée à partir de plusieurs lignes (C5).
+
 ## 3. Ordre conseillé
 
 1. **1.5 + 0.1** (vérifier l'état réel après import, en passant par l'écran « Ce que Forge a compris »), puis **0.2** (tests utilisateurs), puis **1.1 → 1.3** : le pipeline passe de « contrôlé
