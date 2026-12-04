@@ -97,14 +97,14 @@ défaut de Forge à corriger, pas un défaut du document.
 
 | # | Cahier des charges | Ce qu'il met à l'épreuve | État |
 |---|---|---|---|
-| C1 | **CaisseNumérique** — épargne et crédit d'un SFD | Forme complète d'un cahier des charges : tableaux de champs, exigences numérotées, glossaire | **Lu et généré** : 6 ressources, 41 règles appliquées, 15/15 tests |
-| C2 | **VigiFlux** — surveillance LBC/FT et déclarations CENTIF | Règles d'agrégat : cumul par personne et par jour, opérations liées, fractionnement, seuils datés | **Lu et généré** : 4 ressources, 31 règles appliquées, 15/15 tests |
+| C1 | **CaisseNumérique** — épargne et crédit d'un SFD | Forme complète d'un cahier des charges : tableaux de champs, exigences numérotées, glossaire | **Lu et généré** : 6 ressources, 44 règles appliquées, 17/17 tests |
+| C2 | **VigiFlux** — surveillance LBC/FT et déclarations CENTIF | Règles d'agrégat : cumul par personne et par jour, opérations liées, fractionnement, seuils datés | **Lu et généré** : 4 ressources, 33 règles appliquées, 16/16 tests |
 | C3 | **Dormance** — comptes dormants et restitution des avoirs | Échéances en années (8, 10, 20, 30), pénalité en pourcentage d'un solde, preuve documentaire obligatoire, acteurs externes | **Lu et généré** : 6 ressources, 42 règles appliquées, 14/14 tests |
-| C4 | **Référence Crédit** — consentements et rapports BIC | Délais en cascade entre trois parties (5, 15, 10, 30, 60 jours), quota annuel par personne, purge par ancienneté | **Lu et généré** : 5 ressources, 45 règles appliquées, 14/14 tests |
-| C5 | **ÉtatsSFD** — rapport annuel réglementaire | Colonnes calculées (variation, ratios), saisie de masse, contrôles de cohérence, validation hiérarchique, consolidation d'un réseau | **Lu et généré** : 5 ressources, 43 règles appliquées, 14/14 tests |
-| C6 | **BailPro** — contrats de crédit-bail | Validité conditionnelle d'un enregistrement (nullité si une mention manque), relation tripartite, calculs financiers, délais légaux d'inscription | **Lu et généré** : 6 ressources, 46 règles appliquées, 14/14 tests |
+| C4 | **Référence Crédit** — consentements et rapports BIC | Délais en cascade entre trois parties (5, 15, 10, 30, 60 jours), quota annuel par personne, purge par ancienneté | **Lu et généré** : 5 ressources, 50 règles appliquées, 14/14 tests |
+| C5 | **ÉtatsSFD** — rapport annuel réglementaire | Colonnes calculées (variation, ratios), saisie de masse, contrôles de cohérence, validation hiérarchique, consolidation d'un réseau | **Lu et généré** : 5 ressources, 50 règles appliquées, 14/14 tests |
+| C6 | **BailPro** — contrats de crédit-bail | Validité conditionnelle d'un enregistrement (nullité si une mention manque), relation tripartite, calculs financiers, délais légaux d'inscription | **Lu et généré** : 6 ressources, 61 règles appliquées, 14/14 tests |
 | C7 | **Grille SIG** — évaluation comparative des SIG | Notation pondérée, questionnaire dynamique, comparaison côte à côte : forme non-CRUD | **Lu et généré** : 8 ressources, 38 règles appliquées, 16/16 tests |
-| C8 | **Mutuelle Digitale** — plateforme mutualisée multi-SFD | Cloisonnement multi-institutions : Forge cloisonne par utilisateur, jamais par organisation | **Lu et généré** : 7 ressources, 41 règles appliquées, 14/14 tests |
+| C8 | **Mutuelle Digitale** — plateforme mutualisée multi-SFD | Cloisonnement multi-institutions : Forge cloisonne par utilisateur, jamais par organisation | **Lu et généré** : 7 ressources, 43 règles appliquées, 15/15 tests |
 | C9 | **Cap Digital** — pilotage d'un projet de digitalisation | Hiérarchie à trois niveaux, dépendances, avancement calculé, application sans aucun montant | **Lu et généré** : 8 ressources, 39 règles appliquées, 16/16 tests |
 
 **Protocole, pour chaque cas :** passer le document dans le pipeline tel quel → relever chaque écart
@@ -116,13 +116,21 @@ L'optimisation (coût, durée, parallélisme) vient **après** que les neuf cas 
 **Mesuré le 4 décembre 2026** (extraction PDF réelle par `pdf-parse`, chaîne Normalizer → Architect →
 Backend rejouée au banc, LLM coupé donc chemin déterministe seul) : les neuf documents sont lus, les
 neuf applications se génèrent et **passent la totalité de leurs tests de sécurité et métier
-(132 tests, 0 échec)**. Les quatre applications de référence et les 68 exécutions du banc des agents
+(136 tests, 0 échec)**. Les quatre applications de référence et les 68 exécutions du banc des agents
 restent au vert.
 
-**Ce qui reste à construire, par cas :** chaque application liste encore 26 à 40 exigences en
-« À implémenter » dans l'en-tête de son `server.js`. Les trois familles qui manquent au générateur :
-règles d'agrégat sur une période (C2), cloisonnement par organisation (C8), colonne calculée à partir
-de plusieurs lignes (C5). Elles sont déclarées, jamais passées sous silence.
+**Les trois familles manquantes ont été construites** (Backend 6.41, mesuré le 4 décembre 2026) :
+
+| Famille | Mécanisme | Cas servis | Preuve |
+|---|---|---|---|
+| Colonne calculée | Agrégat sur les lignes filles (`somme des X validés diminuée des Y`) et expression dans la ligne (`(A − B) × 100 / B`). La colonne n'existe pas en base : elle est calculée à la lecture et jamais acceptée en écriture | C1 (solde), C5 (variation), C8 (solde) | Test généré : la valeur envoyée par le client est ignorée |
+| Seuil déclaratif | Montant unitaire ou cumul par personne et par période au-delà d'un seuil : franchissement constaté, horodaté, tracé dans `seuils_franchis`, administrateur notifié. Rien n'est bloqué — la règle est déclarative. Registre `GET /api/seuils`, réservé à l'administrateur | C1 (LBC/FT), C2 (CENTIF) | Test généré : rien sous le seuil, constat au seuil |
+| Cloisonnement | Le compte porte son organisation ; la clé est imposée par le serveur et chaque lecture comme chaque écriture est filtrée par une sous-requête sur le compte connecté. Un compte sans organisation ne voit aucune donnée nominative | C8 | Test généré : un compte d'une autre organisation ne voit ni la liste ni la ligne par identifiant (404) |
+
+**Ce qui reste :** chaque application liste encore 26 à 55 exigences en « À implémenter » dans l'en-tête
+de son `server.js` — délais réglementaires en années (C3), chaînes de délais entre trois parties (C4),
+nullité conditionnelle d'un contrat (C6), notation pondérée (C7). Elles sont déclarées, jamais passées
+sous silence.
 
 **Écarts déjà connus, à traiter comme défauts de Forge :**
 - ~~L'extraction aplatit les tableaux~~ **Corrigé (Normalizer 1.25)** : les tableaux de champs sont
@@ -132,8 +140,9 @@ de plusieurs lignes (C5). Elles sont déclarées, jamais passées sous silence.
   ressource. Le chemin LLM réel reste à mesurer : seul le chemin déterministe est prouvé ici.
 - Règle d'agrégat (C2), cloisonnement par organisation (C8) et colonne calculée (C5) restent à
   construire dans le générateur.
-- `server.js` atteint 150 ko sur C7 et C8, pour un plafond de lecture QA de 170 ko : au-delà de huit
-  ressources, la revue qualité ne verrait plus tout le code.
+- `server.js` atteint 149 ko sur C7, pour un plafond de lecture QA de 170 ko : le serveur est donc lu
+  en entier, seul le frontend généré est tronqué, et la QA le déclare (`analysis_scope` « partiel »).
+  Au-delà de huit ressources, le backend lui-même serait tronqué.
 
 ## 3. Ordre conseillé
 
