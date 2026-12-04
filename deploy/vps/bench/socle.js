@@ -279,6 +279,48 @@ function realHelperHttp(o) {
       console.log('\n── agent DAST (sur l\'instance de DevOps) ' + '─'.repeat(27));
       if (!r.trial || !r.trial.trial_id) check(false, 'agent DAST', 'DevOps n\'a transmis aucune instance');
       else {
+        // ── Observation réelle : supervision, coût, exploitation ────────────
+        // Les trois fabriquaient leurs chiffres, l'un devinant même l'état du
+        // service d'après des mots dans l'URL. Ils doivent désormais mesurer.
+        scope = '(observation)';
+        console.log('\n── agents d\'observation (sur la même instance) ' + '─'.repeat(21));
+        const obs = [
+          { file: 'Agent_Monitoring.json', nom: 'Monitoring', flag: 'measured',
+            body: { task_id: 'socle-mon', trial: r.trial } },
+          { file: 'Agent_Cost_Performance.json', nom: 'Coût & Performance', flag: 'measured',
+            body: { task_id: 'socle-cost', trial: r.trial, stores: [{ name: 'health' }] } },
+          { file: 'Agent_Runtime_Feedback.json', nom: 'Exploitation', flag: 'observed',
+            body: { task_id: 'socle-run', trial: r.trial } }
+        ];
+        for (const o of obs) {
+          const wf2 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', o.file), 'utf8'));
+          const run = await n8n.run(wf2, o.body, { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
+          const x = run.response || {};
+          check(!run.crash, o.nom + ' : s\'exécute sans plantage', run.crash || '');
+          check(x[o.flag] === true && x.status === 'PASS',
+            o.nom + ' : mesure réellement l\'instance et conclut',
+            'statut ' + x.status + ', score ' + x.global_score + '\n         ' + String(x.summary || '')
+            + (x.error ? '\n         détail : ' + x.error : ''));
+          check(typeof x.proof === 'string' && x.proof.length > 10,
+            o.nom + ' : dit sur quoi repose sa mesure', String(x.proof || ''));
+          check(!/simulated/.test(JSON.stringify(x)), o.nom + ' : plus de marqueur « simulated »');
+          check(Array.isArray(x.unmeasured) || Array.isArray(x.incidents),
+            o.nom + ' : déclare ce qu\'il n\'a pas pu mesurer',
+            (x.unmeasured || []).join(', ') || ((x.incidents || []).length + ' incident(s)'));
+
+          const koRun = await n8n.run(wf2, { task_id: 'socle-ko-' + o.nom },
+            { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
+          const k = koRun.response || {};
+          check(k.status === 'ERROR' && k.approved_for_pipeline === false && k.global_score === null,
+            o.nom + ' : sans instance → ERROR, aucun score inventé (R5)',
+            'statut ' + k.status + ', score ' + k.global_score);
+        }
+        scope = '(agent DAST)';
+        // L'observation passe AVANT le DAST, et ce n'est pas un détail : les sondes
+        // d'attaque font journaliser des erreurs par l'application, donc observer
+        // après aurait mesuré les conséquences d'une campagne d'intrusion au lieu
+        // du fonctionnement normal. Mesuré : 1 ligne d'erreur sur 12 apparaissait
+        // ainsi, et la supervision passait l'application en « dégradée ».
         const dwf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', 'Agent_DAST_V1.4.json'), 'utf8'));
         const dr = await n8n.run(dwf, { task_id: 'socle-dast', trial: r.trial },
           { env: { TRIAL_URL: 'http://127.0.0.1:' + apiPort }, helperHttp: realHelperHttp });
@@ -312,6 +354,7 @@ function realHelperHttp(o) {
         check(dk.status === 'ERROR' && dk.approved_for_pipeline === false && dk.global_score === null,
           'sans instance, le DAST répond ERROR et n\'approuve rien (R5)',
           'statut ' + dk.status + ' — ' + String(dk.summary || ''));
+
       }
       scope = '(agent DevOps)';
       if (r.trial && r.trial.trial_id) await call(apiPort, 'DELETE', '/trial/' + r.trial.trial_id);

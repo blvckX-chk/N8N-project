@@ -38,6 +38,12 @@ const NOTES = {
   'DevOps': 'ERROR sur le cas nominal est ATTENDU ici : ce banc ne fournit pas de socle d\'épreuve, '
     + 'et un déploiement qui n\'a pas eu lieu n\'est pas un succès (R5). Sa preuve réelle est produite '
     + 'par `bench/socle.js`, qui le rejoue contre un socle vivant.',
+  'Monitoring': 'ERROR partout est ATTENDU ici : l\'agent ne fabrique plus de métriques, il sonde une instance, '
+    + 'et ce banc ne lui en fournit aucune. Sa preuve réelle est dans `bench/socle.js` (8 sondes HTTP par analyse).',
+  'Cost & Performance': 'ERROR partout est ATTENDU ici, pour la même raison que la supervision. Preuve réelle dans '
+    + '`bench/socle.js` : temps de réponse mesurés sur les vraies routes, mémoire et processeur lus sur le processus.',
+  'Runtime Feedback': 'ERROR partout est ATTENDU ici : les incidents sont désormais OBSERVÉS sur l\'instance '
+    + '(journaux, arrêt, taux d\'erreur) et non plus attendus en entrée. Preuve réelle dans `bench/socle.js`.',
   'DAST': 'ERROR partout est ATTENDU ici : l\'agent n\'analyse plus de motifs dans un fichier, il interroge '
     + 'une instance vivante, et ce banc ne lui en fournit aucune. Sa preuve réelle est produite par '
     + '`bench/socle.js` : 14 contrôles et ~48 requêtes réelles contre l\'instance que DevOps vient de déployer.'

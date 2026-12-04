@@ -246,6 +246,10 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 
 | Agent | Version | Date | Changement |
 |---|---|---|---|
+| Monitoring | 2.0 | 2026-12-04 | **Disponibilité mesurée.** Les chiffres étaient fabriqués et l'état du service DEVINÉ en cherchant « down », « fail » ou « slow » dans l'URL. L'agent lit désormais `GET /trial/:id/metrics` : disponibilité sur 8 sondes HTTP réelles, code de la route de santé, temps de réponse min/médiane/max, mémoire et processeur du processus. `simulate` supprimé du contrat ; ce qui n'a pas pu être mesuré vaut `null` et figure dans `unmeasured`. Le taux d'erreur des journaux n'est plus jugé ici (doublon contradictoire avec l'exploitation : seuil 5 % contre 10 % sur la même donnée). Sans instance → `ERROR`, aucun score |
+| Cost & Performance | 2.0 | 2026-12-04 | **Performance mesurée sur les vraies routes.** 3 passages par route sur un échantillon des routes réelles de l'application (médiane et maximum par route, route la plus coûteuse nommée), taille des réponses, mémoire, processeur, taille de la base. **Un coût en dollars ne se mesure pas** : il est calculé depuis `COST_HOURLY_USD` et vaut `null` avec sa raison sans tarif déclaré. Les pistes d'optimisation nomment la route visée. Sans instance → `ERROR` |
+| Runtime Feedback | 2.0 | 2026-12-04 | **Incidents observés.** L'agent répondait « aucun incident » quoi qu'il arrive, et les incidents étaient attendus en entrée donc jamais observés. Il lit maintenant l'état du processus et ses journaux : arrêt, exception non rattrapée, erreur technique, disponibilité partielle, taux d'erreur — chaque incident avec sa trace. « Aucun incident » reste une observation normale. Sans instance → `ERROR` |
+| Monitoring / Coût / Exploitation / DevOps / DAST | — | 2026-12-04 | Sorties de repli des Switch recalées sur la branche la PLUS SÉVÈRE, désignée par son nom et non par sa position : dans l'agent d'exploitation la dernière branche était `monitor` (PASS), donc un `ERROR` ressortait par un webhook « PASS » |
 | DAST | 2.0 | 2026-12-04 | **Analyse dynamique réelle.** L'agent interrogeait des motifs dans `server.js` et portait une base de vulnérabilités FICTIVES déclenchée par le mot « vulnerable » dans l'URL ; en production il renvoyait `PASS` sans rien analyser. Il interroge maintenant l'instance d'épreuve : trois comptes réels créés, découverte par `GET /api/_meta`, puis 14 contrôles — accès sans session, **IDOR à deux comptes**, élévation de privilège, injection SQL, script injecté puis relu, en-têtes, CORS, trace d'exécution, attributs du cookie, mot de passe faible, limitation de débit. ~48 requêtes réelles par analyse. Chaque constat porte le `curl` qui le rejoue ; `inconclusive` liste ce qui n'a pas pu être éprouvé. `simulate` et `dast_skipped` supprimés du contrat. Sans instance → `ERROR` |
 | Backend | 6.43 | 2026-12-04 | **Constat du DAST dynamique (A05-CORS, gravité élevée)** : les applications générées portaient `cors({ origin: true, credentials: true })`, donc n'importe quel site pouvait interroger l'API avec la session de la victime et lire les réponses. Désormais aucune origine tierce par défaut (l'interface est servie par le même serveur) ; une origine distincte se déclare par `CORS_ORIGINS`. Quatre agents d'analyse statique n'avaient jamais vu ce défaut |
 | DevOps/Deploy | 1.3 | 2026-12-04 | **Déploie réellement.** Appelle le socle d'épreuve (`POST /trial`), fait exécuter les tests de l'application (`POST /trial/:id/test`), et rend `trial_id`, l'URL de l'instance, l'isolement obtenu et le résultat des tests aux agents suivants. L'instance n'est pas démontée ici : elle doit survivre au DAST et à la supervision ; sa durée de vie bornée est le filet. `simulated: true` supprimé, remplacé par `proof: 'exécution réelle'`. Socle injoignable, instance non prête ou tests inexécutables → `ERROR` et score 0, jamais un succès (R5). Les trois nœuds « Format Response » étaient trois copies divergentes de la réponse standard (c'est ainsi que `_version` restait figé à 1.2 par endroits) : ils deviennent de simples passages |
@@ -321,9 +325,20 @@ dépendance absente est signalée, jamais installée à la volée. Si le génér
 une dépendance de plus, mettre à jour `deploy-service/trial-runtime/package.json`, relancer
 `npm install` et commiter le lockfile — sinon le socle répond `ERROR` en nommant le manque.
 
+Ordre des étapes dynamiques, qui n'est pas indifférent : **déploiement d'épreuve → tests →
+observation (nominal) → DAST (attaques) → démontage**. Les sondes d'attaque font journaliser des
+erreurs par l'application : observer après aurait mesuré les conséquences d'une campagne
+d'intrusion au lieu du fonctionnement normal (mesuré : 1 ligne d'erreur sur 12, et la supervision
+passait l'application en « dégradée »).
+
+Mesures d'une instance : `GET /trial/:id/metrics?samples=N` rend disponibilité et temps de réponse
+(sondes réelles), mémoire et processeur du processus (`/proc`, ou `docker stats` en conteneur),
+statistiques de journaux, taille de la base. Tout ce qui n'a pas pu être mesuré vaut `null`.
+
 Variables utiles au socle : `TRIAL_URL` (adresse du socle vue par les agents, par défaut
 `DEPLOY_URL`), `TRIAL_RUNNER` (`auto` | `docker` | `process`), `TRIAL_TTL_S`, `TRIAL_MAX`,
-`TRIAL_UID`, `TRIAL_MEM_MB`, `TRIAL_IMAGE`. `GET /health` du service de déploiement annonce
+`TRIAL_UID`, `TRIAL_MEM_MB`, `TRIAL_IMAGE`. Côté agents : `COST_HOURLY_USD` (tarif horaire de
+l'hébergement, sans lequel l'agent de coût ne rend aucun montant). `GET /health` du service de déploiement annonce
 l'état du socle, le lanceur retenu et pourquoi.
 
 ### Rappels techniques (appels LLM Tchavi)

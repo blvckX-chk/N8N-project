@@ -535,6 +535,117 @@ async function probe(t, requests) {
   return out;
 }
 
+// ── Mesures réelles de l'instance ───────────────────────────────────────────
+// Trois agents (supervision, coût, exploitation) fabriquaient leurs chiffres —
+// l'un devinait même l'état du service en cherchant « down » dans l'URL. Ils
+// lisent désormais ces mesures. Tout ce qui n'a pas pu être mesuré vaut `null`,
+// jamais une valeur plausible : un agent doit pouvoir répondre ERROR.
+
+// Occupation mémoire et processeur d'un processus, lues dans /proc (Linux).
+function readProcStat(pid) {
+  try {
+    const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8');
+    // Le nom de l'exécutable peut contenir des espaces : on repart d'après « ) ».
+    const after = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const utime = Number(after[11]), stime = Number(after[12]);
+    let rss = null;
+    try {
+      const m = fs.readFileSync('/proc/' + pid + '/status', 'utf8').match(/VmRSS:\s+(\d+)\s+kB/);
+      if (m) rss = Number(m[1]) * 1024;
+    } catch (e) { /* le processus a pu disparaître entre les deux lectures */ }
+    return { ticks: utime + stime, rss: rss };
+  } catch (e) { return null; }
+}
+
+function processMetrics(t) {
+  return new Promise(function (resolve) {
+    if (t.runner === 'docker') {
+      // Un conteneur : on demande ses chiffres à Docker plutôt que de les deviner.
+      execFile('docker', ['stats', '--no-stream', '--format', '{{.MemUsage}};{{.CPUPerc}}', 'forge-trial-' + t.id],
+        { timeout: 10000 }, function (err, so) {
+          if (err) return resolve({ source: 'docker stats', available: false, reason: String(err.message || err).slice(0, 160) });
+          const parts = String(so).trim().split(';');
+          const mem = (parts[0] || '').split('/')[0].trim();
+          const unit = { B: 1, KiB: 1024, MiB: 1048576, GiB: 1073741824 };
+          const mm = mem.match(/^([\d.]+)\s*([A-Za-z]+)$/);
+          resolve({
+            source: 'docker stats', available: true,
+            memory_bytes: mm && unit[mm[2]] ? Math.round(Number(mm[1]) * unit[mm[2]]) : null,
+            cpu_percent: parts[1] ? Number(String(parts[1]).replace('%', '').trim()) : null
+          });
+        });
+      return;
+    }
+    const pid = t.proc && t.proc.pid;
+    if (!pid) return resolve({ source: '/proc', available: false, reason: 'aucun processus' });
+    const a = readProcStat(pid);
+    if (!a) return resolve({ source: '/proc', available: false, reason: 'processus introuvable dans /proc' });
+    // Deux lectures espacées : le pourcentage processeur se déduit du delta.
+    setTimeout(function () {
+      const b = readProcStat(pid);
+      const hz = 100;             // valeur usuelle de USER_HZ sur Linux
+      const dt = 0.3;
+      resolve({
+        source: '/proc', available: true, pid: pid,
+        memory_bytes: (b && b.rss != null) ? b.rss : a.rss,
+        cpu_percent: b ? Math.round(((b.ticks - a.ticks) / hz / dt) * 1000) / 10 : null
+      });
+    }, 300);
+  });
+}
+
+// Journaux de l'instance : volume, lignes d'erreur, dernières d'entre elles.
+function logMetrics(t) {
+  const text = (t.logs || []).join('');
+  const lines = text ? text.split('\n').filter(function (l) { return l.trim(); }) : [];
+  const errorLines = lines.filter(function (l) { return /error|exception|unhandled|ECONN|EADDR|SQLITE_/i.test(l); });
+  return {
+    lines: lines.length,
+    error_lines: errorLines.length,
+    error_rate_percent: lines.length ? Math.round((errorLines.length / lines.length) * 1000) / 10 : 0,
+    last_errors: errorLines.slice(-5).map(function (l) { return l.slice(0, 200); }),
+    truncated: (t.logs || []).length >= 200
+  };
+}
+
+async function measure(t, samples) {
+  const n = Math.min(Math.max(parseInt(samples || 5, 10) || 5, 1), 20);
+  const reqs = [];
+  for (let i = 0; i < n; i++) reqs.push({ label: 'sante-' + i, path: '/health' });
+  const probes = await probe(t, reqs);
+  const ok = probes.filter(function (r) { return r.status === 200; });
+  const times = ok.map(function (r) { return r.ms; }).sort(function (a, b) { return a - b; });
+  const proc = await processMetrics(t);
+  const started = new Date(t.created_at).getTime();
+  return {
+    trial_id: t.id, measured_at: new Date().toISOString(),
+    instance: {
+      status: t.status, runner: t.runner, crashed: t.status === 'crashed',
+      exit_code: t.exit_code == null ? null : t.exit_code,
+      uptime_s: Math.round((Date.now() - started) / 1000),
+      expires_at: t.expires_at
+    },
+    health: {
+      // Disponibilité constatée sur CES sondes, et rien de plus : le socle ne
+      // prétend pas connaître une disponibilité sur la durée.
+      samples: n, ok: ok.length,
+      availability_percent: Math.round((ok.length / n) * 1000) / 10,
+      code: probes.length ? (probes[0].status || null) : null,
+      latency_ms: times.length ? { min: times[0], median: times[Math.floor(times.length / 2)], max: times[times.length - 1] } : null,
+      errors: probes.filter(function (r) { return r.error; }).map(function (r) { return r.error; }),
+      repro: probes.length ? probes[0].repro : null
+    },
+    process: proc,
+    logs: logMetrics(t),
+    storage: (function () {
+      try {
+        const p = path.join(t.dataDir, 'database.db');
+        return fs.existsSync(p) ? { database_bytes: fs.statSync(p).size } : { database_bytes: null };
+      } catch (e) { return { database_bytes: null }; }
+    })()
+  };
+}
+
 // ── Vue publique d'une instance (sans les objets internes) ──────────────────
 function view(t) {
   return {
@@ -591,10 +702,17 @@ function mountTrial(app) {
     catch (e) { res.status(500).json({ error: String(e.message || e) }); }
   });
 
+  app.get('/trial/:id/metrics', async function (req, res) {
+    const t = live.get(String(req.params.id));
+    if (!t) return res.status(404).json({ error: 'instance inconnue ou déjà démontée' });
+    try { res.json(await measure(t, req.query && req.query.samples)); }
+    catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+  });
+
   app.delete('/trial/:id', async function (req, res) {
     const r = await teardown(String(req.params.id), (req.body && req.body.reason) || 'demandé');
     res.status(r.torn_down ? 200 : 404).json(r);
   });
 }
 
-module.exports = { mountTrial, teardownAll, teardownAllSync, runtimeStatus, pickRunner, createTrial, runTests, probe, teardown, view, live };
+module.exports = { mountTrial, teardownAll, teardownAllSync, runtimeStatus, pickRunner, createTrial, runTests, probe, measure, teardown, view, live };
