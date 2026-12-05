@@ -83,8 +83,13 @@ Le détail de chaque banc est dans le RUNBOOK.
 
 Au 5 décembre 2026 : **9 cahiers des charges réels sur 9** passent la chaîne complète avec le
 verdict « prouvé par exécution » ; 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **0 échec** sur les 449 vérifications des bancs, les 107 tests que les applications
+navigateur. **0 échec** sur les 549 vérifications des bancs, les 107 tests que les applications
 générées exécutent elles-mêmes et les 68 exécutions d'agents.
+
+**21 des 22 workflows travaillent sur du code issu de vrais documents** : la chaîne porte
+désormais le Spec Linter, les onze agents d'analyse (QA, Documentation, Code Review, SAST, SCA,
+Secrets, Tests L0, Version Manager, ZIP Analyzer, Knowledge Memory) et l'observation. Le seul
+restant est l'Orchestrateur, éprouvé séparément avec des agents simulés.
 
 Trois réserves, écrites sans les atténuer : **tout est mesuré LLM coupé** ; **l'Orchestrateur n'a
 jamais piloté les vrais agents** (la chaîne est prouvée agent par agent, le câblage avec des

@@ -48,13 +48,36 @@ const WF = {
   monitoring: 'Agent_Monitoring.json',
   cost: 'Agent_Cost_Performance.json',
   runtime: 'Agent_Runtime_Feedback.json',
-  gonogo: 'Agent_Go_NoGo_V1.1.json'
+  gonogo: 'Agent_Go_NoGo_V1.1.json',
+  // Les onze agents d'analyse : ils n'étaient rejoués que sur une application
+  // figée (bench.js). Ici ils travaillent sur le code réellement issu du
+  // document — c'est la différence entre « il répond » et « il est éprouvé ».
+  linter: 'Agent_Spec_Linter_V1.4.json',
+  testsl0: 'Agent_Tests_L0_V1.1.json',
+  sast: 'Agent_SAST_V5.5.json',
+  secrets: 'Agent_Secrets_Scanning_V5.1.json',
+  sca: 'Agent_SCA_V5.1.json',
+  codereview: 'Agent_Code_Review_V5.0.json',
+  qa: 'Agent_QA_V5.7.json',
+  documentation: 'Agent_Documentation_V5.5.json',
+  version: 'Agent_Version_Manager_V1.1.json',
+  zip: 'Agent_ZIP_Analyzer_V2.3.json',
+  memoire: 'Agent_Knowledge_Memory_V2.0.json'
 };
 function charger(cle) {
   if (cle === 'frontend' && !WF.frontend) {
     WF.frontend = fs.readdirSync(WFDIR).filter(function (f) { return /^Agent_Frontend/.test(f); })[0];
   }
-  return JSON.parse(fs.readFileSync(path.join(WFDIR, WF[cle]), 'utf8'));
+  var f = WF[cle];
+  // Le nom de fichier porte la version d'origine du workflow, pas la courante :
+  // on résout par préfixe plutôt que d'exiger un renommage à chaque version.
+  if (!fs.existsSync(path.join(WFDIR, f))) {
+    var prefixe = f.replace(/_V[\d.]+\.json$/, '').replace(/\.json$/, '');
+    var trouve = fs.readdirSync(WFDIR).filter(function (x) { return x.indexOf(prefixe) === 0 && /\.json$/.test(x); })[0];
+    if (!trouve) throw new Error('workflow introuvable : ' + prefixe + '*');
+    WF[cle] = f = trouve;
+  }
+  return JSON.parse(fs.readFileSync(path.join(WFDIR, f), 'utf8'));
 }
 
 // ── Journal ─────────────────────────────────────────────────────────────────
@@ -71,6 +94,40 @@ function info(txt) { console.log('         · ' + txt); }
 // sans modèle de langage, tout ce qu'un modèle apportera sera un gain, pas une
 // béquille. Avec les clés en place, ce banc se relancera avec le LLM branché.
 const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)' }; };
+
+// ── Mais le reste du réseau, lui, est RÉEL ─────────────────────────────────
+// Couper tout le réseau coupait aussi la base de vulnérabilités d'OSV : le SCA
+// répondait « LLM coupé » et n'analysait rien. Ce n'était pas une mesure, c'était
+// un banc qui s'empêchait de voir (règle R8). Seuls les appels de modèle sont
+// coupés ; une requête vers api.osv.dev part pour de bon.
+const EST_LLM = /chat\/completions|tchavi|groq|openai|mistral|anthropic|embeddings/i;
+function httpReel(nom, url, corps) {
+  if (EST_LLM.test(String(url || '')) || /LLM|Mistral|Groq/i.test(String(nom || ''))) {
+    return Promise.resolve({ __error: 'LLM coupé (volontaire)' });
+  }
+  return new Promise(function (resolve) {
+    let u;
+    try { u = new URL(String(url)); } catch (e) { return resolve({ __error: 'URL illisible : ' + url }); }
+    const mod = u.protocol === 'https:' ? require('https') : http;
+    const data = corps == null ? null : (typeof corps === 'string' ? corps : JSON.stringify(corps));
+    const headers = {};
+    if (data != null) { headers['Content-Type'] = 'application/json'; headers['Content-Length'] = Buffer.byteLength(data); }
+    const req = mod.request({ host: u.hostname, port: u.port || (u.protocol === 'https:' ? 443 : 80),
+      path: u.pathname + u.search, method: data == null ? 'GET' : 'POST', headers: headers, timeout: 20000 },
+      function (r) {
+        let b = '';
+        r.on('data', function (c) { b += c; });
+        r.on('end', function () {
+          if (r.statusCode >= 400) return resolve({ __error: 'HTTP ' + r.statusCode + ' — ' + b.slice(0, 160) });
+          try { resolve(JSON.parse(b)); } catch (e) { resolve(b); }
+        });
+      });
+    req.on('error', function (e) { resolve({ __error: String(e.message) }); });
+    req.on('timeout', function () { req.destroy(); resolve({ __error: 'délai dépassé : ' + u.hostname }); });
+    if (data != null) req.write(data);
+    req.end();
+  });
+}
 
 // ── Client HTTP réel, pour les agents qui parlent au socle ─────────────────
 function realHelperHttp(o) {
@@ -120,12 +177,27 @@ function portOpen(port) {
 }
 
 // ── Déroulé d'un cahier des charges ────────────────────────────────────────
-async function traiter(nom, texte, apiPort, rapport) {
+async function traiter(nom, texte, apiPort, rapport, envMemoire) {
   scope = nom;
   console.log('\n' + '═'.repeat(74));
   console.log('  ' + nom + '  (' + texte.length + ' caractères)');
   console.log('═'.repeat(74));
   const fiche = { cdc: nom, taille: texte.length };
+
+  // ── 0. Spec Linter — il juge le DOCUMENT, avant toute lecture ───────────
+  // Un vrai cahier des charges professionnel doit passer le portier. S'il le
+  // bloque, c'est le portier qu'on corrige : on ne réécrit jamais le document
+  // pour plaire au pipeline.
+  const rl = await n8n.run(charger('linter'), null,
+    { rawBody: '=' + JSON.stringify({ task_id: 'c-' + nom, improve_mode: false, userRequest: texte }),
+      http: llmCoupe, helperHttp: llmCoupe, env: {} });
+  const lint = rl.response || {};
+  fiche.lint_avertissements = (lint.warnings || []).length;
+  check(!rl.crash && lint.status !== 'FAIL' && !(lint.errors || []).length,
+    nom + ' — le Spec Linter laisse passer un vrai cahier des charges',
+    rl.crash || ('statut ' + lint.status + ', ' + (lint.errors || []).length + ' erreur(s), '
+      + (lint.warnings || []).length + ' avertissement(s)'
+      + ((lint.errors || []).length ? ' : ' + JSON.stringify(lint.errors).slice(0, 200) : '')));
 
   // ── 1. Normalisation ─────────────────────────────────────────────────────
   const rn = await n8n.run(charger('normalizer'),
@@ -198,6 +270,183 @@ async function traiter(nom, texte, apiPort, rapport) {
   check(!rf.crash && (front.files || []).length > 0,
     nom + ' — Frontend génère l\'interface',
     rf.crash || ((front.files || []).length + ' fichiers : ' + (front.files || []).map(function (f) { return f.path; }).join(', ')));
+
+  // ── 4 bis. Les agents d'analyse, sur le code RÉELLEMENT généré ──────────
+  // Jusqu'ici ils n'étaient rejoués que sur une application figée du dépôt :
+  // on vérifiait qu'ils répondent, pas qu'ils tiennent face à du code issu
+  // d'un vrai document. Ici ils reçoivent exactement ce que l'Orchestrateur
+  // leur envoie, construit à partir des fichiers que Backend et Frontend
+  // viennent de produire pour CE cahier des charges.
+  const tousFichiers = (back.files || []).concat(front.files || []);
+  const fichiersBack = (back.files || []);
+  const codeComplet = tousFichiers.map(function (f) { return '// FILE: ' + f.path + '\n' + f.content; }).join('\n\n');
+  const pkg = (function () {
+    const p = tousFichiers.filter(function (f) { return f.path === 'package.json'; })[0];
+    if (!p) return null;
+    try { return JSON.parse(String(p.content).replace(/^\/\/.*\n/, '')); } catch (e) { return null; }
+  })();
+  const S = function (o) { return JSON.stringify(o); };
+  const SE = function (o) { return '=' + JSON.stringify(o); };
+  const tid = 'c-' + nom;
+
+  async function analyse(cle, corps, brut) {
+    const o = { http: httpReel, helperHttp: realHelperHttp, env: envMemoire };
+    if (brut) o.rawBody = corps; 
+    const r = await n8n.run(charger(cle), brut ? null : corps, o);
+    return { r: r, j: r.response || {} };
+  }
+
+  const ana = {};
+
+  // Tests L0 — contrôle de forme du livrable (fichiers attendus, syntaxe)
+  {
+    const { r, j } = await analyse('testsl0', SE({ task_id: tid, language: 'javascript', framework: 'express', files: tousFichiers }), true);
+    ana.testsl0 = j;
+    check(!r.crash && j.status === 'PASS', nom + ' — Tests L0 valide le livrable',
+      r.crash || ('statut ' + j.status + ' — ' + String(j.summary || JSON.stringify(j.checks || {})).slice(0, 160)));
+  }
+
+  // SAST — analyse statique sur le code réellement produit
+  {
+    const { r, j } = await analyse('sast', S({ task_id: tid, language: 'javascript', code: codeComplet, files: tousFichiers }));
+    ana.sast = j;
+    fiche.sast = j.global_score;
+    const crit = (j.critical_issues || []).length;
+    check(!r.crash && j.status !== 'ERROR' && crit === 0, nom + ' — SAST : aucun défaut critique dans le code généré',
+      r.crash || ('statut ' + j.status + ', score ' + j.global_score + ', ' + crit + ' critique(s)'
+        + (crit ? ' : ' + JSON.stringify((j.critical_issues || []).slice(0, 3)).slice(0, 240) : '')));
+  }
+
+  // Secrets — aucun secret en clair dans ce que Forge livre
+  {
+    const { r, j } = await analyse('secrets', S({ task_id: tid, language: 'javascript', files: tousFichiers }));
+    ana.secrets = j;
+    const n = (j.critical_issues || []).length + (j.findings || []).length;
+    check(!r.crash && j.status !== 'ERROR' && n === 0, nom + ' — Secrets : rien en clair dans le livrable',
+      r.crash || ('statut ' + j.status + ', ' + n + ' constat(s)'
+        + (n ? ' : ' + JSON.stringify((j.critical_issues || j.findings || []).slice(0, 3)).slice(0, 240) : '')));
+  }
+
+  // SCA — les dépendances que l'application déclare vraiment
+  {
+    if (!pkg) {
+      check(false, nom + ' — SCA : package.json lisible', 'package.json absent ou illisible dans le livrable');
+    } else {
+      const { r, j } = await analyse('sca', S({ task_id: tid, language: 'javascript', package_json: pkg }));
+      ana.sca = j;
+      fiche.sca = j.global_score;
+      const vuln = (j.critical_issues || []).length;
+      check(!r.crash && j.status !== 'ERROR' && vuln === 0, nom + ' — SCA : aucune dépendance vulnérable',
+        r.crash || ('statut ' + j.status + ', ' + Object.keys(pkg.dependencies || {}).length + ' dépendance(s), '
+          + vuln + ' vulnérabilité(s)' + (vuln ? ' : ' + JSON.stringify(j.critical_issues.slice(0, 3)).slice(0, 240) : '')));
+    }
+  }
+
+  // Code Review — lecture fichier par fichier, sans troncature
+  {
+    const { r, j } = await analyse('codereview', S({ task_id: tid, language: 'javascript', code: codeComplet, files: tousFichiers }));
+    ana.codereview = j;
+    check(!r.crash && j.status !== 'ERROR', nom + ' — Code Review analyse le livrable',
+      r.crash || ('statut ' + j.status + ', score ' + j.global_score + ' — ' + String(j.summary || '').slice(0, 150)));
+  }
+
+  // QA — chemin LLM coupé : elle doit le DIRE, pas inventer une couverture
+  {
+    const { r, j } = await analyse('qa', S({ task_id: tid, userRequest: texte, language: 'javascript', code: codeComplet, files: tousFichiers }));
+    ana.qa = j;
+    fiche.qa = j.global_score;
+    const honnete = j.status === 'ERROR' || j.degraded === true || j._llm_fallback === true
+      || (j.recommendations || []).join(' ').toLowerCase().indexOf('modèle') >= 0;
+    check(!r.crash && honnete, nom + ' — QA déclare que son modèle est indisponible, au lieu d\'inventer',
+      r.crash || ('statut ' + j.status + ', score ' + j.global_score
+        + ', dégradé=' + (j.degraded || j._llm_fallback || false) + ' — ' + String(j.summary || '').slice(0, 140)));
+  }
+
+  // Documentation — même exigence : LLM coupé, elle le déclare
+  {
+    const { r, j } = await analyse('documentation', S({ task_id: tid, project_name: norm.project_name || nom,
+      userRequest: texte, architecture: { stack: art.stack, endpoints: art.priority_endpoints, data_model: art.data_model },
+      rules_header: '', env_example: 'PORT=3000', files: tousFichiers }));
+    ana.documentation = j;
+    const honnete = j.status === 'ERROR' || j.degraded === true || (j.errors || []).length > 0 || (j.files || []).length > 0;
+    check(!r.crash && honnete, nom + ' — Documentation répond sans inventer',
+      r.crash || ('statut ' + j.status + ', ' + (j.files || []).length + ' fichier(s), '
+        + (j.errors || []).length + ' erreur(s) déclarée(s)'));
+  }
+
+  // Version Manager — sur les vrais magasins de CE document
+  {
+    const { r, j } = await analyse('version', SE({ task_id: tid,
+      userRequest: 'Ajoute un champ de commentaire libre sur la ressource principale',
+      existing_version: '1.0', existing_stores: art.stores }), true);
+    ana.version = j;
+    check(!r.crash && j.status !== 'ERROR' && !!j.next_version && (j.backend_instructions || []).length > 0,
+      nom + ' — Version Manager calcule la version suivante et les consignes',
+      r.crash || ('statut ' + j.status + ', ' + (j.existing_version || '1.0') + ' → ' + (j.next_version || '?')
+        + ', ' + (j.backend_instructions || []).length + ' consigne(s) backend'));
+  }
+
+  // ZIP Analyzer — sur un VRAI zip de l'application qu'on vient de générer
+  {
+    const dirZip = path.join(os.tmpdir(), 'forge-zip-' + process.pid + '-' + nom.replace(/[^a-z0-9]/gi, ''));
+    fs.rmSync(dirZip, { recursive: true, force: true });
+    tousFichiers.forEach(function (f) {
+      const p = path.join(dirZip, f.path);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, String(f.content));
+    });
+    const zipPath = dirZip + '.zip';
+    let b64 = null;
+    try {
+      require('child_process').execFileSync('zip', ['-rq', zipPath, '.'], { cwd: dirZip });
+      b64 = fs.readFileSync(zipPath).toString('base64');
+    } catch (e) { /* signalé par la vérification */ }
+    if (!b64) {
+      check(false, nom + ' — ZIP Analyzer relit l\'application livrée', 'archive non construite (commande zip absente ?)');
+    } else {
+      const { r, j } = await analyse('zip', SE({ task_id: tid, improve_mode: true,
+        existing_zip_base64: b64, userRequest: 'Ajoute une ressource de commentaires' }), true);
+      ana.zip = j;
+      const relus = Object.keys(j.existing_stores || {}).length;
+      const attendus = Object.keys(art.stores || {}).length;
+      check(!r.crash && j.extraction_ok === true && (j.files_count || 0) >= tousFichiers.length && relus === attendus,
+        nom + ' — ZIP Analyzer relit une archive COMPRESSÉE de l\'application livrée',
+        r.crash || ((j.files_count || 0) + '/' + tousFichiers.length + ' fichiers relus, '
+          + relus + '/' + attendus + ' magasins retrouvés, version ' + (j.existing_version || '?')
+          + (j.extraction_ok === true ? '' : ' — extraction incomplète : ' + j.extraction_error)));
+    }
+    try { fs.rmSync(dirZip, { recursive: true, force: true }); fs.rmSync(zipPath, { force: true }); } catch (e) {}
+  }
+
+  // Knowledge Memory — écriture puis relecture, contre le vrai service
+  {
+    const { r: rw, j: jw } = await analyse('memoire', SE({ task_id: tid, operation: 'WRITE', kind: 'spec',
+      project: nom.toLowerCase(), text: texte.slice(0, 4000) }), true);
+    // On interroge comme l'Architecte interroge : avec le TEXTE de la
+    // spécification, pas avec son titre. Un vecteur lexical construit sur un
+    // seul mot ne ressemble à rien, et une recherche qui ne rend rien n'est
+    // pas une mémoire qui fonctionne — c'est une mémoire qu'on n'a pas lue.
+    const { r: rr, j: jr } = await analyse('memoire', SE({ task_id: tid, operation: 'READ', kind: 'spec',
+      project: nom.toLowerCase(), query: texte.slice(0, 4000), k: 3 }), true);
+    ana.memoire = { write: jw, read: jr };
+    // La réponse de lecture s'appelle `entries`/`count`, pas `results`, et un
+    // repli silencieux se signale par `degraded`. Lire le mauvais champ aurait
+    // fait passer pour un défaut de la mémoire ce qui n'était qu'une erreur de
+    // banc — et inversement, accepter `degraded` ferait passer une panne pour
+    // un succès (règle R5).
+    const trouves = (jr.entries || []).length;
+    const ecrit = !rw.crash && !jw.degraded && (jw.stored === true || !!jw.entry_id);
+    const relu = !rr.crash && !jr.degraded && trouves > 0;
+    const meilleur = trouves ? jr.entries[0].score : null;
+    check(ecrit && relu, nom + ' — la mémoire enregistre ce document puis le retrouve',
+      (rw.crash || rr.crash || '') + ('écriture ' + jw.status + (jw.entry_id ? ' (entrée ' + jw.entry_id + ')' : '')
+        + (jw.degraded ? ' DÉGRADÉE' : '') + ', lecture ' + jr.status + ' — ' + trouves + ' entrée(s)'
+        + (meilleur != null ? ', similarité ' + Number(meilleur).toFixed(3) : '')
+        + (jr.degraded ? ' DÉGRADÉE : ' + jr.message : '')
+        + ', vecteur ' + (jw.embedder || jr.embedder || 'non déclaré')));
+  }
+
+  fiche.analyses = Object.keys(ana).length;
 
   // ── 5. Instance d'épreuve et TESTS RÉELS ─────────────────────────────────
   const fichiers = (back.files || []).concat(front.files || []);
@@ -330,23 +579,49 @@ async function traiter(nom, texte, apiPort, rapport) {
   svc.stdout.on('data', function (c) { svcLog += c; });
   svc.stderr.on('data', function (c) { svcLog += c; });
 
+  // ── Le service de mémoire, démarré lui aussi ────────────────────────────
+  // L'agent Knowledge Memory parle à un service réel. Sans lui, il répondrait
+  // ERROR — ce qui serait honnête mais ne prouverait rien. On le démarre donc,
+  // et s'il ne démarre pas, le banc le DIT au lieu de sauter l'agent.
+  const memPort = await new Promise(function (res) {
+    const x = net.createServer(); x.listen(0, '127.0.0.1', function () { const p = x.address().port; x.close(function () { res(p); }); });
+  });
+  const memDir = path.join(os.tmpdir(), 'forge-chaine-mem-' + process.pid);
+  fs.mkdirSync(memDir, { recursive: true });
+  const mem = require('child_process').spawn(process.execPath, ['server.js'], {
+    cwd: path.join(ROOT, 'memory-service'),
+    env: Object.assign({}, process.env, { PORT: String(memPort), DB_PATH: path.join(memDir, 'memoire.db'), MEMORY_TOKEN: '' }),
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let memLog = '';
+  mem.stdout.on('data', function (c) { memLog += c; });
+  mem.stderr.on('data', function (c) { memLog += c; });
+  const envMemoire = { MEMORY_URL: 'http://127.0.0.1:' + memPort, MEMORY_TOKEN: '' };
+
   const rapport = [];
   try {
     let up = false;
     for (let i = 0; i < 40 && !up; i++) { await sleep(250); up = await portOpen(apiPort); }
     if (!up) { console.error('socle non démarré :\n' + svcLog.slice(-1200)); process.exit(2); }
+    let memUp = false;
+    for (let i = 0; i < 40 && !memUp; i++) { await sleep(250); memUp = await portOpen(memPort); }
+    check(memUp, 'le service de mémoire répond',
+      memUp ? 'port ' + memPort : 'non démarré — l\'agent Knowledge Memory sera en ERREUR :\n' + memLog.slice(-400));
 
     for (const f of docs) {
       const nom = f.replace(/^CDC-/, '').replace(/\.(md|txt)$/, '');
-      await traiter(nom, fs.readFileSync(path.join(SPECS, f), 'utf8'), apiPort, rapport);
+      await traiter(nom, fs.readFileSync(path.join(SPECS, f), 'utf8'), apiPort, rapport, envMemoire);
     }
   } catch (e) {
     check(false, 'déroulé du banc', String(e.message || e));
   } finally {
     try { svc.kill('SIGTERM'); } catch (e) {}
+    try { mem.kill('SIGTERM'); } catch (e) {}
     await sleep(1200);
     try { svc.kill('SIGKILL'); } catch (e) {}
+    try { mem.kill('SIGKILL'); } catch (e) {}
     try { fs.rmSync(trialsDir, { recursive: true, force: true }); } catch (e) {}
+    try { fs.rmSync(memDir, { recursive: true, force: true }); } catch (e) {}
   }
 
   // ── Tableau de bord ───────────────────────────────────────────────────────

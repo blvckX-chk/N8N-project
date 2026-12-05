@@ -1,5 +1,5 @@
 {
-  "name": "Agent Knowledge Memory V2.2",
+  "name": "Agent Knowledge Memory V2.3",
   "nodes": [
     {
       "parameters": {
@@ -153,7 +153,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first().json;\nreturn [{\n  json: {\n    success: false,\n    agent: \"Agent Knowledge/Memory\", _version: '2.2',\n    task_id: input.task_id || \"unknown\",\n    status: \"ERROR\",\n    error_code: input.error_code,\n    error_message: input.error_message,\n    approved_for_pipeline: false,\n    timestamp: input.timestamp\n  }\n}];"
+        "jsCode": "const input = $input.first().json;\nreturn [{\n  json: {\n    success: false,\n    agent: \"Agent Knowledge/Memory\", _version: '2.3',\n    task_id: input.task_id || \"unknown\",\n    status: \"ERROR\",\n    error_code: input.error_code,\n    error_message: input.error_message,\n    approved_for_pipeline: false,\n    timestamp: input.timestamp\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -192,7 +192,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first().json;\nconst isSuccess = input.status === 'STORED' || input.status === 'RETRIEVED';\n\nreturn [{\n  json: {\n    success: isSuccess,\n    agent: \"Agent Knowledge/Memory\", _version: '2.2',\n    task_id: input.task_id,\n    status: isSuccess ? \"PASS\" : \"FAIL\",\n    global_score: isSuccess ? 100 : 0,\n    approved_for_pipeline: isSuccess,\n    language: \"javascript\",\n    critical_issues: [],\n    warnings: [],\n    recommendations: isSuccess\n      ? [`Opération ${input.operation} réussie`]\n      : [`Échec de l'opération ${input.operation}`],\n    summary: input.message || `Opération ${input.operation}`,\n    dimensions: { security: { score: 100 }, quality: { score: 100 } },\n    operation: input.operation,\n    entry_id: input.entry_id || null,\n    timestamp: input.timestamp || new Date().toISOString()\n  }\n}];"
+        "jsCode": "const input = $input.first().json;\nconst isSuccess = input.status === 'STORED' || input.status === 'RETRIEVED';\n\nreturn [{\n  json: {\n    success: isSuccess,\n    agent: \"Agent Knowledge/Memory\", _version: '2.3',\n    task_id: input.task_id,\n    status: isSuccess ? \"PASS\" : \"FAIL\",\n    global_score: isSuccess ? 100 : 0,\n    approved_for_pipeline: isSuccess,\n    language: \"javascript\",\n    critical_issues: [],\n    warnings: [],\n    recommendations: isSuccess\n      ? [`Opération ${input.operation} réussie`]\n      : [`Échec de l'opération ${input.operation}`],\n    summary: input.message || `Opération ${input.operation}`,\n    dimensions: { security: { score: 100 }, quality: { score: 100 } },\n    operation: input.operation,\n    entry_id: input.entry_id || null,\n    // ── Ce que la lecture a trouvé, et non une phrase qui le résume ─────\n    // La mise en forme retenait seulement `summary` : la lecture renvoyait\n    // « 1 entrée pertinente » en prose, et les entrées elles-mêmes étaient\n    // jetées. L'Architecte, qui demande trois spécifications voisines pour\n    // s'en inspirer, ne recevait donc jamais rien : la boucle de mémoire\n    // était rompue à sa sortie. Constaté le 5/12/2026 en faisant passer\n    // l'agent dans la chaîne réelle.\n    entries: Array.isArray(input.entries) ? input.entries : [],\n    count: (typeof input.count === 'number') ? input.count : (Array.isArray(input.entries) ? input.entries.length : 0),\n    stored: input.stored === true,\n    // Les deux vectoriseurs ne sont pas comparables (1024 dims contre 512) :\n    // dire lequel a servi, c'est permettre de savoir quand réindexer.\n    embedder: input.embedder || null,\n    degraded: input.degraded === true,\n    timestamp: input.timestamp || new Date().toISOString()\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
