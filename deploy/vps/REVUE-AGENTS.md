@@ -372,6 +372,50 @@ vérification applicative faite avant l'insertion laisse passer deux écritures 
 index unique non. Un test généré éprouve le 409, et un septième cas de banc (`unicite`) le garde
 en non-régression.
 
+## Première exécution de la chaîne complète sur de vrais cahiers des charges (5 décembre)
+
+`bench/chaine.js` exécute, pour chaque document : Normalizer → Architect → Backend → Frontend →
+instance d'épreuve → **tests réellement exécutés** → observation → DAST dynamique → décision
+prouvée → démontage. LLM volontairement coupé, donc chemin déterministe seul.
+
+**Ce qui a tenu.** Le socle, les tests réels, les trois agents d'observation, le DAST dynamique et
+la décision à trois niveaux ont fonctionné sur les 9 documents, sans intervention. Un document
+(VigiFlux) ressort même « Prouvé par exécution ». Le démontage n'a rien laissé derrière lui.
+
+**Ce qui ne tient pas, et c'est la racine.** La lecture des documents :
+
+| Document | Ressources lues | Lecture structurée |
+|---|---|---|
+| ÉtatsSFD, GrilleSIG, MutuelleDigitale | **0** — rien n'est généré | non |
+| BailPro, CapDigital | 1, et le nom est une phrase : `la_direction_dispose`, `le_chef_de_projet_dispose` | non |
+| Dormance, RéférenceCrédit, VigiFlux | 1, générique : `intervention`, `produit`, `paiement` | non |
+| CaisseNumérique | 3, mais génériques — le document parle de membres, comptes, opérations, crédits | non |
+
+`structured_document: false` sur **les neuf**. Le lecteur déterministe de cahier des charges, conçu
+pour du texte de PDF aplati, ne reconnaît pas la forme de ces documents. Conséquence à énoncer
+sans détour : **les 143 tests mesurés le 4 décembre portaient sur des applications génériques, pas
+sur des applications correspondant aux documents.** Le chiffre était juste, sa lecture était
+flatteuse.
+
+**Deux vulnérabilités réelles, trouvées par le DAST et confirmées à la main.**
+
+| Constat | Vérification | Cause |
+|---|---|---|
+| **A01-IDOR, critique** — un compte lit l'enregistrement d'un autre : `GET /produits/1` → 200 | `curl` rejoué : compte de rôle `user` (sub 3) lisant un enregistrement créé par un autre | Le générateur a une heuristique « catalogue partagé » déclenchée par une **expression sur le nom** (`produits`, `trajets`, `annonces`…). Elle retire le filtre propriétaire — mais n'est déclarée nulle part : `shared: false` dans les artifacts, rien dans `architecture.md`, rien au DAST |
+| **A01-PRIVESC, élevé** — `/api/audit` atteint par un compte ordinaire | Vérifié : avec rôles déclarés la route répond 403 ; **sans rôles déclarés, elle est émise sans aucune garde** | `app.get('/api/audit', authMiddleware, (req,res) =>` : `requireRole('admin')` disparaît quand la spécification ne déclare pas de rôles. Le journal qui trace les actions de tous les comptes devient lisible par n'importe lequel |
+
+Le second défaut touche **4 documents sur 9**. Aucun des agents d'analyse statique ne l'avait vu,
+pour la même raison que le CORS permissif : il ne se lit pas, il se constate en interrogeant.
+
+### Ordre de priorité qui en découle
+
+1. **Lecture des documents** — tant qu'elle échoue, tout le reste génère des applications qui ne
+   correspondent pas au besoin. C'est le point le plus coûteux du projet.
+2. **A01-PRIVESC** — une route d'administration sans garde est une faille, pas une imperfection.
+3. **A01-IDOR et l'heuristique de partage** — la décision de rendre une ressource lisible par tous
+   appartient à l'Architect, doit être écrite dans `architecture.md` avec son motif, et transmise
+   au DAST ; le Backend doit l'appliquer au lieu de la reprendre par expression sur un nom.
+
 ## Méthode : le banc d'essai
 
 ```bash
