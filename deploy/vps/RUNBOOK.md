@@ -414,7 +414,7 @@ l'état du socle, le lanceur retenu et pourquoi.
   déjà la valeur du body. `body: ={{ $json }}` (ou l'objet préparé) → JSON correct ;
   une chaîne pré-sérialisée → double-encodage ; `$('Node').first()` dans un champ
   body → expression non résolue → **body de 0 octet** → 500 trompeur côté API.
-  Règles complètes : § 0 de `AUDIT-AGENTS.md` (R1-R7). Le mode « Using JSON »
+  Règles complètes : `REGLES-INGENIERIE.md` § 2 (R1 à R7). Le mode « Using JSON »
   reste rejeté même avec une chaîne JSON valide.
 
 ### Choix du modèle LLM (important)

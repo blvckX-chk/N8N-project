@@ -1,0 +1,94 @@
+# Forge IA
+
+Un pipeline multi-agents (n8n) qui transforme un **cahier des charges** — texte, PDF, DOCX ou
+image — en une **application web sécurisée**, déployée, interrogée dynamiquement et livrée avec
+ses preuves.
+
+Mémoire de Master en sécurité informatique — IFRI / UAC.
+
+Ce que Forge produit aujourd'hui : une application Node.js / Express / SQLite, avec son interface,
+sa suite de tests, sa documentation d'API interactive, son journal d'audit et son dossier de
+preuves. Ce qu'elle produira : d'autres piles, et des cibles mobiles — aux conditions écrites
+au chapitre 7 de `REGLES-INGENIERIE.md`.
+
+---
+
+## Le principe
+
+> **Le LLM comprend, le déterministe écrit.**
+
+Un modèle de langage lit le cahier des charges humain — là où il est irremplaçable. Le code, la
+base, l'authentification, les rôles et la sécurité sortent de **générateurs déterministes
+vérifiés**. Un LLM ne peut jamais relever un score de sécurité ni lever un blocage.
+
+C'est ce choix qui rend les applications reproductibles et auditables, et c'est l'inverse des
+générateurs qui confient tout au modèle.
+
+---
+
+## Par où commencer
+
+| Je veux… | Document |
+|---|---|
+| comprendre **comment on travaille** ici, avant d'écrire une ligne | [`deploy/vps/REGLES-INGENIERIE.md`](deploy/vps/REGLES-INGENIERIE.md) |
+| **déployer, mettre les clés, lancer les bancs** | [`deploy/vps/RUNBOOK.md`](deploy/vps/RUNBOOK.md) |
+| savoir **où en est chaque agent**, avec des chiffres mesurés | [`deploy/vps/REVUE-AGENTS.md`](deploy/vps/REVUE-AGENTS.md) |
+| savoir **ce qui reste à faire**, par priorité | [`deploy/vps/FEUILLE-DE-ROUTE.md`](deploy/vps/FEUILLE-DE-ROUTE.md) |
+| comprendre **pour qui** et **pourquoi** on construit ça | [`deploy/vps/DESIGN-THINKING.md`](deploy/vps/DESIGN-THINKING.md) |
+
+Il n'y a **pas** d'autre document de pilotage dans ce dépôt, et c'est volontaire : au 5 décembre
+2026 il y en avait dix-sept, dont deux procédures de déploiement contradictoires. L'historique et
+le matériau de rédaction vivent dans le Drive (document « ARCHIVE — Forge IA »).
+
+---
+
+## Ce qu'il y a dans le dépôt
+
+```
+deploy/vps/workflows/     22 workflows n8n — les agents et l'Orchestrateur
+deploy/vps/bench/         les six bancs d'épreuve + leurs cas (cases/*.json)
+deploy-service/           service de déploiement + socle d'épreuve (trial.js)
+memory-service/           mémoire vectorielle (RAG)
+pdf-extractor/            extraction PDF / DOCX / image, isolée de n8n
+frontend-forge-ia/        le panel
+docker-compose.vps.yml    les six conteneurs — le SEUL compose de production
+```
+
+**Ce qui n'y est pas, et n'y sera jamais** : les cahiers des charges (ils vivent dans le Drive ;
+les bancs les lisent par `FORGE_SPECS_DIR`) et les clés (lues par `$env` depuis `.env.vps`,
+ignoré par git).
+
+---
+
+## Les six bancs
+
+Rien ne s'importe dans n8n sans être passé par eux. Chacun prouve une chose que les autres ne
+peuvent pas prouver.
+
+```bash
+node deploy/vps/bench/bench.js /chemin/vers/une-app-generee   # les agents, tels qu'importés
+node deploy/vps/bench/apps.js                                 # les applications + leurs tests
+node deploy/vps/bench/socle.js                                # instances réelles, démontage
+node deploy/vps/bench/orchestrateur.js                        # le câblage des 102 nœuds
+node deploy/vps/bench/front.js                                # l'interface, dans Chromium
+FORGE_SPECS_DIR=… node deploy/vps/bench/chaine.js             # la chaîne, sur de vrais CDC
+node deploy/vps/bench/revue.js                                # agrège, et échoue s'il reste un échec
+```
+
+Le détail de chaque banc est dans le RUNBOOK.
+
+---
+
+## L'état, en une ligne
+
+Au 5 décembre 2026 : **9 cahiers des charges réels sur 9** passent la chaîne complète avec le
+verdict « prouvé par exécution » ; 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
+navigateur. **0 échec** sur les 449 vérifications des bancs, les 107 tests que les applications
+générées exécutent elles-mêmes et les 68 exécutions d'agents.
+
+Trois réserves, écrites sans les atténuer : **tout est mesuré LLM coupé** ; **l'Orchestrateur n'a
+jamais piloté les vrais agents** (la chaîne est prouvée agent par agent, le câblage avec des
+agents simulés) ; et **on mesure que l'application marche, pas qu'elle couvre la spécification**.
+
+Les chiffres à jour sont dans `REVUE-AGENTS.md`, régénérés par les bancs eux-mêmes — ils ne
+peuvent pas dériver.

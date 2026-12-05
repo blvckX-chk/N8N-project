@@ -1,7 +1,13 @@
-# Feuille de route Forge IA — version consolidée (24 novembre 2026)
+# Feuille de route Forge IA (mise à jour le 5 décembre 2026)
 
-Fusion de toutes les listes précédentes : P0/P1/P2 de l'audit, roadmap « L99 » (phases A à E),
-lots B1 à B4, et reste de la revue des agents (`REVUE-AGENTS.md`). Chaque ligne a un statut vérifié.
+**La seule feuille de route du projet.** Elle absorbe toutes les listes précédentes : P0/P1/P2 de
+l'audit, roadmap « L99 » (phases A à E), lots B1 à B4, améliorations futures (thèmes A à D) et le
+reste de la revue des agents. Les documents d'origine ont été retirés du dépôt le 5 décembre et
+archivés dans le Drive — deux feuilles de route concurrentes, c'est aucune feuille de route.
+
+Comment on travaille est écrit ailleurs, une fois pour toutes : `REGLES-INGENIERIE.md`. Chaque
+ligne ci-dessous a un statut vérifié, et l'effort est noté S ≈ une demi-journée, M ≈ un à deux
+jours, L ≈ plus de deux jours.
 
 ## 1. Bilan de ce qui est fait
 
@@ -15,8 +21,32 @@ lots B1 à B4, et reste de la revue des agents (`REVUE-AGENTS.md`). Chaque ligne
 | **B3 · Suivi et paiement** | Notifications, historique, pièces jointes, échéances, paiement simulé et FedaPay | Parcours navigateur complet |
 | **Livrables sans traces de fabrication** | Finition automatique, README professionnel, SECURITY.md exact, libellés humains | 0 étiquette, 0 émoji, 0 mention de l'outil |
 | **E · Panel** | Refonte v7 clair/sombre, suivi réel par étape, verdicts honnêtes, crédits Tchavi | Panel 7.2 |
+| **A · Socle d'épreuve** | Instance éphémère isolée, exécutif figé, tests réellement exécutés, démontage garanti par trois filets | `bench/socle.js` : 105 vérifications |
+| **B · DAST dynamique** | 15 contrôles, ~40 requêtes réelles par application, IDOR à témoin, chaque constat rejouable par un `curl` | Quatre vulnérabilités réelles trouvées et corrigées à leur racine |
+| **C · Observation réelle** | Supervision, coût et exploitation mesurent l'instance ; aucun montant sans tarif déclaré | `ERROR` sans instance, jamais de chiffre inventé |
+| **D · Verdict prouvé** | Go/No-Go en deux phases, verdict à trois niveaux, `PREUVES.md` dans le livrable | 9 cahiers des charges sur 9 en « prouvé par exécution » |
+| **E · Architecte réel** | Index, unicité, cardinalités, décision de partage motivée, `openapi.json` et `architecture.md` | `bench/chaine.js` : 153 vérifications |
+| **F · Interface éprouvée** | L'application sert sa propre interface ; parcours complet dans Chromium ; documentation d'API exécutable | `bench/front.js` : 154 vérifications, cinq défauts trouvés |
+| **Chaîne complète** | Neuf cahiers des charges professionnels, du document à l'application interrogée | 449 vérifications, 107 tests d'applications, 0 échec |
 
 ## 2. Reste à faire, par priorité
+
+### Les cinq prochains pas, dans l'ordre (5 décembre 2026)
+
+Cet ordre n'est pas arbitraire : chaque pas rend le suivant mesurable.
+
+| # | Pas | Pourquoi maintenant | Effort |
+|---|---|---|---|
+| **I** | ~~**Mettre les documents au même niveau**~~ **Fait le 5/12** : un `README.md` de carte, `REGLES-INGENIERIE.md` pour la doctrine, neuf documents périmés retirés vers le Drive, `docker-compose.forge.yml` mort supprimé | Deux procédures de déploiement contradictoires ne s'expliquent pas devant un jury | — |
+| **II** | **Les onze agents d'analyse dans la chaîne** : QA, Documentation, Code Review, SAST, SCA, Secrets, Tests L0, Version Manager, ZIP Analyzer, Knowledge Memory, Spec Linter passent sur les fichiers réels des neuf cahiers des charges | Ils sont aujourd'hui *rejoués* sur une application figée, pas *éprouvés* sur du code issu de vrais documents. C'est la dernière faiblesse de l'argument « tous les agents sont réels » | M |
+| **III** | **Sélecteur de moteur LLM** dans le panel (tâche 22) : Groq, moteurs gratuits en soutien, Tchavi payant ; bascule automatique à l'épuisement ; moteur réellement utilisé affiché par agent | C'est lui qui rend les passages **LLM branché** pilotables. Il est donc le préalable du pas IV, pas son concurrent | M |
+| **IV** | **Orchestrateur × vrais agents, LLM branché** : un banc où les 102 nœuds appellent les agents réels, sur un vrai cahier des charges, avec les clés en place | Ferme d'un coup les deux plus grosses réserves : tout est mesuré LLM coupé, et la jonction orchestration × agents n'est mesurée nulle part | L |
+| **V** | **Mesure de couverture de la spécification** : quelle part du cahier des charges l'application implémente réellement | On mesure aujourd'hui que l'application *marche*, jamais qu'elle *couvre*. La matière existe déjà (`B1.notes`, `spec_rules`, les 26 à 55 exigences « À implémenter » par application) : il manque l'agrégation et le verdict | M |
+
+Le proxy du socket Docker (tâche 24, isolement par conteneur) reste à faire sur le VPS : sans lui,
+`TRIAL_RUNNER=auto` retombe sur le lanceur par processus, dont l'isolement est déclaré honnêtement
+mais partiel.
+
 
 ### Priorité 1 — Preuves en conditions réelles (prochain lot)
 | # | Tâche | Origine | Effort |
@@ -40,13 +70,35 @@ lots B1 à B4, et reste de la revue des agents (`REVUE-AGENTS.md`). Chaque ligne
 | 2.4 | i18n français / anglais des interfaces générées | roadmap B | M |
 | 2.5 | Vrai job CI dans le dépôt généré (tests, construction d'image, déploiement) à la place de `echo Deploy` | revue DevOps | S |
 
+### Priorité 2 bis — Richesse des applications générées (repris de `ameliorations-futures`, retiré du dépôt)
+
+Chaque ligne garde le principe : **générateur déterministe**, et « plus riche » ne veut jamais dire
+« moins sûr ». Les entrées livrées depuis (actions groupées, filtres par colonne, PWA, OpenAPI,
+colonne calculée, pièces jointes) ont été retirées de la liste.
+
+| # | Tâche | Garantie de sécurité associée | Effort |
+|---|---|---|---|
+| 2.6 | **Workflows de statut** : transitions déclarées (`nouveau → en_cours → resolu`, jamais l'inverse) | Validation serveur des transitions, 409 sinon | M |
+| 2.7 | **Concurrence optimiste** : contrôle de `updated_at` sur les écritures | 409 au lieu d'écraser en silence la modification d'un autre | S |
+| 2.8 | **Suppression douce + corbeille** : `deleted_at` au lieu d'un `DELETE` dur, restauration par l'administrateur | Purge planifiée, corbeille scopée propriétaire | M |
+| 2.9 | **Relations affichées en ligne** dans la vue détail (les commandes d'un client) | Requêtes scopées propriétaire | M |
+| 2.10 | **Journal structuré + identifiant de requête** par appel | Traçabilité exploitable par un agrégateur, corrèle avec le journal d'audit | S |
+| 2.11 | **Arrêt gracieux** + `/ready` distinct de `/health` | Fermeture propre de la base au `SIGTERM` | S |
+| 2.12 | **Jeton CSRF double-submit** en défense en profondeur du `SameSite=strict` déjà posé | Jeton non-HttpOnly comparé à un en-tête sur les écritures | S |
+| 2.13 | **Gestion des sessions** : lister ses sessions actives, en révoquer une précise | Au-delà du « se déconnecter révoque tout » actuel (`token_version`) | M |
+| 2.14 | **2FA / TOTP** optionnel (RFC 6238, HMAC-SHA1 natif, zéro dépendance) + codes de secours | Aucune requête externe | M |
+| 2.15 | **Force du mot de passe** : jauge, refus des mots de passe trop faibles (liste embarquée) | Vérification hors ligne, aucune fuite vers un service tiers | S |
+| 2.16 | **Bulletin d'en-têtes de sécurité** : page récapitulant CSP, HSTS, nosniff et leur état | Matériau d'audit directement lisible | S |
+| 2.17 | **Finitions d'interface** : en-têtes de tableau collants, états vides illustrés, squelettes de chargement, graphiques d'évolution | SVG en ligne, zéro dépendance externe — la CSP stricte reste intacte | M |
+| 2.18 | **Export `.xlsx`** en plus du CSV | Générateur déterministe, neutralisation de formule déjà en place | M |
+
 ### Priorité 3 — Robustesse et hygiène du pipeline
 | # | Tâche | Origine | Effort |
 |---|---|---|---|
 | 3.1 | Vocabulaire de statut unique PASS / WARN / FAIL / ERROR (+ champ métier : HEALTHY, REWORK…) | P2 audit, revue | S |
 | 3.2 | Passer les 6 appels `=={{ JSON.stringify(...) }}` au format « Body » | revue Orchestrateur | S |
 | 3.3 | Renommer les nœuds historiques « Mistral / Groq » en « LLM principal / secours » (références `$()` comprises) | P2 audit | S |
-| 3.4 | Banc d'essai **de bout en bout** : Orchestrateur complet avec agents simulés | revue | M |
+| 3.4 | ~~Banc d'essai de bout en bout de l'Orchestrateur~~ **Fait le 4/12** : `bench/orchestrateur.js`, 102 nœuds, 5 scénarios, 37 vérifications | revue | — |
 | 3.5 | Intégration continue GitHub : banc + tests des générateurs à chaque push | revue | S |
 | 3.6 | Mémoire : réindexer si la clé d'embeddings revient (vecteurs Mistral et locaux non comparables) | revue Knowledge | S |
 | 3.7 | Rejouer au banc le chemin « amélioration par LLM » du Frontend | revue Frontend | S |
@@ -123,6 +175,12 @@ neuf applications se génèrent et **passent la totalité de leurs tests de séc
 (136 tests, 0 échec)**. Les quatre applications de référence et les 68 exécutions du banc des agents
 restent au vert.
 
+**Repris en entier le 5 décembre 2026**, cette fois jusqu'à l'application interrogée et démontée
+(`bench/chaine.js` : Normalizer → Architect → Backend → Frontend → instance isolée → tests réels →
+observation → DAST dynamique → Go/No-Go → démontage) : **153 vérifications, 0 échec, les neuf
+documents en « prouvé par exécution »**, 40 à 48 requêtes réelles du DAST par application, 0 constat
+critique ou élevé. Toujours LLM coupé — c'est le pire cas, et c'est celui qu'il fallait connaître.
+
 **Les trois familles manquantes ont été construites** (Backend 6.41, mesuré le 4 décembre 2026) :
 
 | Famille | Mécanisme | Cas servis | Preuve |
@@ -150,9 +208,14 @@ sous silence.
 
 ## 3. Ordre conseillé
 
-1. **1.5 + 0.1** (vérifier l'état réel après import, en passant par l'écran « Ce que Forge a compris »), puis **0.2** (tests utilisateurs), puis **1.1 → 1.3** : le pipeline passe de « contrôlé
-   par analyse » à « prouvé par exécution » — c'est l'argument le plus fort pour la soutenance.
-2. **3.4 + 3.5** : filet de sécurité automatique avant d'élargir le périmètre.
-3. **2.3, 2.1, 2.2** : qualité perçue des applications générées.
-4. **7.x** en continu, alimenté par les mesures des étapes précédentes.
-5. Phases C et D selon le temps restant avant la soutenance.
+1. **Les cinq pas** en tête de la section 2 : I est fait, II à V ferment les trois réserves que le
+   `README.md` affiche sans les atténuer. C'est l'argument le plus fort pour la soutenance, et il
+   se construit dans cet ordre.
+2. **3.5** (intégration continue sur chaque poussée) dès que II est fait : six bancs lancés à la
+   main finissent par ne plus être lancés.
+3. **Priorité 2 et 2 bis** : qualité perçue et richesse des applications. 2.12 à 2.16 d'abord —
+   ce sont les lignes que le jury d'un mémoire de sécurité lira en premier.
+4. **Priorité 4** (multi-plateforme) à la lumière du chapitre 7 de `REGLES-INGENIERIE.md` : une
+   nouvelle cible entre avec son générateur déterministe et son banc, ou n'entre pas.
+5. **Priorité 7** (mémoire) en continu, alimentée par les mesures des étapes précédentes — et non
+   rédigée à la fin à partir de souvenirs.
