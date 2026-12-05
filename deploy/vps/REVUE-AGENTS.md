@@ -407,6 +407,50 @@ flatteuse.
 Le second défaut touche **4 documents sur 9**. Aucun des agents d'analyse statique ne l'avait vu,
 pour la même raison que le CORS permissif : il ne se lit pas, il se constate en interrogeant.
 
+### Correction de la lecture (5 décembre) — mesurée
+
+Le lecteur n'était pas en cause : **la forme l'était**. Il attend une ligne par ligne de tableau
+(« Nom Texte Oui Unique dans la base »), ce que produit l'extraction d'un PDF. Or le pipeline
+annonce accepter aussi un `.docx`, une image et du texte écrit directement, qui arrivent en
+tableaux Markdown (`| Nom | Texte | Oui | |`), en cellules séparées par des tabulations, avec des
+titres `### 3.1 …` et de l'emphase `**Obligatoire**`.
+
+Plutôt qu'un second analyseur par format, toutes ces formes sont **ramenées à celle qui marche**,
+avant toute lecture. Un texte de PDF aplati ne contient ni barre verticale ni tabulation de
+cellule : il traverse cette normalisation inchangé, donc le chemin éprouvé n'est pas touché.
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Ressources lues par document | 0 à 3, **génériques** (`intervention`, `produit`, `la_direction_dispose`) | 4 à 8, **du bon domaine** (`membre`, `compte`, `operation`, `credit`, `echeance`, `reclamation`) |
+| Documents donnant zéro ressource | **3 sur 9** | 0 |
+| Règles métier lues | 0 | 23 à 45 par document |
+| Acteurs lus | 0 | 3 à 5 par document |
+| Décisions d'architecture (index) | 0 à 5 | 10 à 24 |
+| Tests exécutés dans l'instance | 7 à 14 | 14 à 19 |
+| Verdict « prouvé par exécution » | **1 sur 9** | **4 sur 9** |
+| A01-PRIVESC (`/api/audit` sans garde) | 4 documents | **0** |
+
+Le privesc a disparu **par effet de bord** : les documents déclarant maintenant leurs acteurs, les
+rôles existent et la garde est émise. Le défaut de fond demeure donc entier — une spécification
+peut légitimement ne déclarer aucun rôle — et il reste à corriger pour lui-même.
+
+**Correction d'un diagnostic que j'avais posé.** J'avais écrit « `structured_document: false` sur
+les neuf ». Ce champ n'existe pas sur ce chemin : je lisais une valeur absente. Le vrai signal
+était le nom des ressources. Un indicateur explicite est désormais porté jusqu'à la réponse,
+`read_as` : `structure_du_document` ou `mots_cles`. Vérifié : un document structuré donne le
+premier, un texte libre le second.
+
+### Trois défauts que la lecture correcte a fait apparaître
+
+Le banc fait son travail : des applications fidèles aux documents échouent là où des applications
+génériques passaient.
+
+| Défaut | Portée | État |
+|---|---|---|
+| **A01-IDOR** sur `categories` et `institutions` | 2 documents | L'heuristique « catalogue partagé » reste non déclarée — à corriger |
+| Test généré **E.3 unicité** en échec | BailPro (`numero_registre_commerce`), GrilleSIG (`reference_sfd_production`) | À diagnostiquer |
+| Test généré **B4 seuil cumulé** en échec | CaisseNumérique, VigiFlux (`operations.montant` par jour) | À diagnostiquer |
+
 ### Ordre de priorité qui en découle
 
 1. **Lecture des documents** — tant qu'elle échoue, tout le reste génère des applications qui ne
