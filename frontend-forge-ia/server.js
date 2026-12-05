@@ -5,6 +5,7 @@ const crypto    = require('crypto');
 const helmet    = require('helmet');
 const rateLimit = require('express-rate-limit');
 const telemetry = require('./telemetry');
+const llm       = require('./llm');
 const app  = express();
 const PORT = process.env.PORT || 3000;
 const APP_VERSION = '6.0.0';
@@ -72,6 +73,17 @@ app.get('/api/version', (req, res) => res.json({ app_version: APP_VERSION, ui_bu
 // ── Crédits Tchavi / consommation LLM (lecture + saisie manuelle du solde) ──
 app.get('/api/credits', (req, res) => res.json(telemetry.summary()));
 app.get('/api/progress/:taskId', (req, res) => res.json(telemetry.getProgress(String(req.params.taskId).slice(0, 80))));
+
+// ── Sélecteur de moteur de langage ─────────────────────────────────────────
+// L'état dit quels moteurs sont configurés, dans quel ordre ils sont essayés,
+// et surtout QUEL MOTEUR A RÉELLEMENT RÉPONDU par agent — mesuré dans le
+// journal des appels, jamais déduit de la configuration.
+app.get('/api/llm/etat', (req, res) => { try { res.json(llm.etat()); } catch (e) { res.status(500).json({ error: String(e.message) }); } });
+app.get('/api/llm/journal', (req, res) => { try { res.json({ appels: llm.journal(req.query.n) }); } catch (e) { res.status(500).json({ error: String(e.message) }); } });
+app.post('/api/llm/ordre', (req, res) => {
+  try { res.json({ ok: true, config: llm.ecrireConfig((req.body || {}).ordre) }); }
+  catch (e) { res.status(400).json({ ok: false, error: String(e.message) }); }
+});
 app.post('/api/credits/manual', (req, res) => {
   if (!telemetry.setManual(req.body && req.body.credits)) return res.status(400).json({ error: 'Solde invalide (nombre >= 0 attendu)' });
   res.json(telemetry.summary());
@@ -476,7 +488,8 @@ app.listen(PORT, () => console.log('✅ Forge IA v' + APP_VERSION + ' on port ' 
 // le réseau Docker (forge_net). Aucune authentification nécessaire de ce fait.
 const TELEMETRY_PORT = Number(process.env.TELEMETRY_PORT || 3001);
 const tapp = express();
-tapp.use(express.json({ limit: '32kb' }));
+// Les complétions portent le code complet d'une application : 32 ko ne suffisent pas.
+tapp.use(express.json({ limit: '12mb' }));
 tapp.post('/telemetry', (req, res) => {
   try { telemetry.record(req.body || {}); res.json({ ok: true }); }
   catch (e) { res.status(400).json({ ok: false }); }
@@ -485,4 +498,37 @@ tapp.post('/progress', (req, res) => {
   try { const ev = telemetry.recordProgress(req.body || {}); res.status(ev ? 200 : 400).json({ ok: !!ev }); }
   catch (e) { res.status(400).json({ ok: false }); }
 });
+
+// ── Passerelle de modèles de langage (agents n8n -> moteurs) ───────────────
+// Sur le port interne, comme la télémétrie : jamais publié, jamais routé par
+// Caddy. Un jeton facultatif (LLM_GATEWAY_TOKEN) ajoute une barrière si le
+// réseau interne venait à être partagé — sans lui, la passerelle relaierait
+// des clés payantes pour quiconque atteint forge_net.
+const LLM_TOKEN = String(process.env.LLM_GATEWAY_TOKEN || '');
+tapp.post('/llm/chat', async (req, res) => {
+  if (LLM_TOKEN && String(req.get('X-Forge-Token') || '') !== LLM_TOKEN) {
+    return res.status(401).json({ ok: false, erreur: 'jeton de passerelle invalide' });
+  }
+  try {
+    const r = await llm.chat(req.body || {});
+    // ── La forme de la réponse : celle d'un fournisseur, plus une signature ──
+    // Les agents savent déjà lire `choices[0].message.content` : on leur rend
+    // donc la réponse du fournisseur TELLE QUELLE, en y ajoutant `_forge` qui
+    // dit quel moteur a servi. Aucun agent n'a à changer sa lecture, et le
+    // moteur réellement utilisé remonte jusqu'au panel.
+    if (r.ok) {
+      return res.json(Object.assign({}, r.reponse, {
+        _forge: { ok: true, moteur: r.moteur, libelle: r.libelle, modele: r.modele,
+          payant: r.payant, ms: r.ms, jetons: r.jetons, tentatives: r.tentatives }
+      }));
+    }
+    // Aucun moteur n'a répondu : pas de `choices`, donc les agents empruntent
+    // le chemin de repli qu'ils ont déjà. Un échec de tous les moteurs n'est
+    // pas une erreur de la passerelle — elle répond 200 avec le diagnostic,
+    // et n'invente aucun contenu (règle R5).
+    res.json({ _forge: { ok: false, erreur: r.erreur, tentatives: r.tentatives },
+      error: { message: r.erreur, type: 'forge_llm_gateway' } });
+  } catch (e) { res.status(500).json({ ok: false, erreur: String(e.message) }); }
+});
+tapp.get('/llm/etat', (req, res) => { try { res.json(llm.etat()); } catch (e) { res.status(500).json({ erreur: String(e.message) }); } });
 tapp.listen(TELEMETRY_PORT, () => console.log('📡 Télémétrie LLM (interne) sur le port ' + TELEMETRY_PORT));

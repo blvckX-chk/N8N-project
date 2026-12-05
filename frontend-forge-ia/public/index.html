@@ -400,6 +400,28 @@ table.t .act{display:flex;gap:6px;justify-content:flex-end}
 .und-actions .cta-s{height:44px;padding:0 18px;border:0;border-radius:var(--r);background:var(--ink);color:var(--bg);font-weight:700;font-size:14px}
 .und-warn{border-left:3px solid var(--signal);padding:8px 12px;background:var(--signal-soft);font-size:13px;margin:10px 0}
 @media (max-width:600px){.und-f{grid-template-columns:1fr 1fr;}.und-f .req{grid-column:1}.und-x{justify-self:end}}
+
+/* ── Moteurs de langage ───────────────────────────────────────────────── */
+.llm-ordre{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.llm-ordre li{display:flex;align-items:center;gap:11px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.llm-ordre .rang{width:22px;height:22px;flex:none;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.llm-ordre .nom{font-weight:600;flex:1}
+.llm-ordre .mod{font-size:11px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace}
+.llm-ordre .fl{display:flex;gap:4px}
+.btn.mini{padding:3px 8px;font-size:12px;line-height:1.3}
+.tag-payant,.tag-gratuit{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.4px;padding:2px 6px;border-radius:5px;margin-left:6px;text-transform:uppercase}
+.tag-payant{background:rgba(180,83,9,.14);color:#b45309}
+.tag-gratuit{background:rgba(21,128,61,.13);color:#15803d}
+.llm-inactifs{list-style:none;margin:6px 0 0;padding:0;font-size:13px;color:var(--muted)}
+.llm-inactifs li{padding:4px 0 7px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;line-height:1.45}
+.llm-inactifs .absent{color:var(--muted)}
+/* La note passe à la ligne sans créer un trou : marge haute nulle, pas de
+   hauteur de ligne héritée du parent. */
+.llm-inactifs .note{font-size:11px;opacity:.75;flex-basis:100%;margin:1px 0 0;line-height:1.35}
+.llm-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+.llm-table th,.llm-table td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line)}
+.llm-table th{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);font-weight:600}
+.llm-table td.ko{color:#b91c1c;font-weight:600}
 </style>
 </head>
 <body>
@@ -410,6 +432,7 @@ table.t .act{display:flex;gap:6px;justify-content:flex-end}
     <button data-view="gen" aria-current="page" onclick="go('gen')">Générer</button>
     <button data-view="hist" onclick="go('hist')">Historique<span class="count" id="hist-count"></span></button>
     <button data-view="apps" onclick="go('apps')">Applications<span class="count" id="apps-count"></span></button>
+    <button data-view="llm" onclick="go('llm')">Moteurs</button>
   </nav>
   <div class="top-r">
     <div class="pop-wrap">
@@ -519,6 +542,18 @@ table.t .act{display:flex;gap:6px;justify-content:flex-end}
   </div>
 </main>
 
+<!-- ═══ MOTEURS DE LANGAGE ═══════════════════════════════════════════════ -->
+<main class="view" id="view-llm">
+  <div class="page">
+    <div class="page-h">
+      <h1>Moteurs de langage</h1>
+      <p>L'ordre d'essai des moteurs, et surtout <b>lequel a réellement répondu</b> — mesuré sur les
+         appels passés, jamais déduit de la configuration. Un moteur sans clé n'est jamais appelé.</p>
+    </div>
+    <div id="llm-etat"></div>
+  </div>
+</main>
+
 <div class="modal" id="imp-modal" role="dialog" aria-modal="true" aria-labelledby="imp-title">
   <div class="modal-box">
     <header id="imp-title">Amélioration</header>
@@ -577,11 +612,136 @@ function cycleTheme(){
   if(nx==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',nx);
   applyThemeLabel();
 }
+// ════════════════════════════════════════════════════════════════════════
+// Moteurs de langage — l'ordre d'essai, et qui a RÉELLEMENT répondu
+// ------------------------------------------------------------------------
+// Deux informations distinctes, et c'est volontaire : ce qu'on a DEMANDÉ
+// (l'ordre), et ce qui s'est PASSÉ (le journal des appels). Confondre les
+// deux, c'est croire qu'on tourne sur Tchavi alors que son quota est épuisé
+// depuis trois jours et que tout passe par le secours gratuit.
+let MOTEURS_ETAT = null;
+
+function _ech(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+async function loadMoteurs(){
+  const hote = document.getElementById('llm-etat');
+  hote.innerHTML = '<div class="sec"><p>Chargement…</p></div>';
+  try {
+    const r = await fetch('/api/llm/etat');
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    MOTEURS_ETAT = await r.json();
+  } catch(e){
+    hote.innerHTML = '<div class="sec"><p>État indisponible : '+_ech(e.message)+'</p></div>';
+    return;
+  }
+  renderMoteurs();
+}
+
+function renderMoteurs(){
+  const e = MOTEURS_ETAT, hote = document.getElementById('llm-etat');
+  if(!e) return;
+  const actifs = e.ordre.map(id => e.moteurs.filter(m=>m.id===id)[0]).filter(Boolean);
+  const inactifs = e.moteurs.filter(m => e.ordre.indexOf(m.id) < 0);
+
+  let h = '<section class="sec"><div class="sec-h"><span class="n">01</span><h2>Ordre d\'essai</h2></div>';
+  h += '<p class="hint">Le premier moteur qui répond sert. Les suivants ne sont appelés que s\'il échoue — quota atteint, panne ou silence.'
+     + (e.ordre_par_defaut ? ' <b>Ordre par défaut</b> : les gratuits d\'abord, le payant en dernier.' : ' Modifié le '+_ech((e.maj||'').slice(0,16).replace('T',' à '))+'.')
+     + '</p>';
+  if(!actifs.length){
+    h += '<p class="hint"><b>Aucun moteur configuré.</b> Renseigne au moins une clé dans <code>.env.vps</code>, '
+       + 'puis redémarre le panel. Sans moteur, les agents empruntent leur chemin déterministe — '
+       + 'Forge fonctionne, mais sans compréhension du langage.</p>';
+  }
+  h += '<ol class="llm-ordre">';
+  actifs.forEach((m,i) => {
+    h += '<li data-id="'+_ech(m.id)+'">'
+       + '<span class="rang">'+(i+1)+'</span>'
+       + '<span class="nom">'+_ech(m.libelle)+(m.payant?' <em class="tag-payant">payant</em>':' <em class="tag-gratuit">gratuit</em>')+'</span>'
+       + '<span class="mod">'+_ech(m.modeles.code||'—')+'</span>'
+       + '<span class="fl">'
+       +   '<button class="btn mini" onclick="bougerMoteur(\''+_ech(m.id)+'\',-1)"'+(i===0?' disabled':'')+' aria-label="Monter">↑</button>'
+       +   '<button class="btn mini" onclick="bougerMoteur(\''+_ech(m.id)+'\',1)"'+(i===actifs.length-1?' disabled':'')+' aria-label="Descendre">↓</button>'
+       +   '<button class="btn mini" onclick="retirerMoteur(\''+_ech(m.id)+'\')" aria-label="Retirer">✕</button>'
+       + '</span></li>';
+  });
+  h += '</ol>';
+  if(inactifs.length){
+    h += '<p class="hint">Non retenus :</p><ul class="llm-inactifs">';
+    inactifs.forEach(m => {
+      h += '<li>'+_ech(m.libelle)+' — '
+         + (m.configure ? '<button class="btn mini" onclick="ajouterMoteur(\''+_ech(m.id)+'\')">ajouter à la fin</button>'
+                        : '<span class="absent">clé <code>'+_ech(m.cle_attendue)+'</code> absente</span>')
+         + '<span class="note">'+_ech(m.note||'')+'</span></li>';
+    });
+    h += '</ul>';
+  }
+  h += '</section>';
+
+  // ── Ce qui s'est réellement passé ──────────────────────────────────────
+  h += '<section class="sec"><div class="sec-h"><span class="n">02</span><h2>Moteur réellement utilisé</h2></div>';
+  const agents = Object.keys(e.par_agent||{});
+  if(!agents.length){
+    h += '<p class="hint">Aucun appel consigné pour l\'instant. Cette table se remplit dès la première génération avec un moteur branché.</p>';
+  } else {
+    h += '<p class="hint">Mesuré sur les '+e.appels_consignes+' derniers appels.</p>';
+    h += '<table class="llm-table"><thead><tr><th>Agent</th><th>Appels</th><th>Servis par</th><th>Échecs</th><th>Temps moyen</th><th>Jetons</th></tr></thead><tbody>';
+    agents.sort().forEach(a => {
+      const s = e.par_agent[a];
+      const moteurs = Object.keys(s.moteurs||{}).map(k => _ech(k)+' ×'+s.moteurs[k]).join(', ') || '—';
+      h += '<tr><td>'+_ech(a)+'</td><td>'+s.appels+'</td><td>'+moteurs+'</td>'
+         + '<td'+(s.echecs?' class="ko"':'')+'>'+s.echecs+'</td>'
+         + '<td>'+(s.ok?Math.round(s.ms_total/s.ok)+' ms':'—')+'</td>'
+         + '<td>'+(s.jetons||'—')+'</td></tr>';
+    });
+    h += '</tbody></table>';
+  }
+  h += '<p class="hint"><button class="btn" onclick="loadMoteurs()">Actualiser</button> '
+     + '<button class="btn" onclick="voirJournal()">Voir les derniers appels</button></p>';
+  h += '<div id="llm-journal"></div></section>';
+  hote.innerHTML = h;
+}
+
+function _appliquerOrdre(ordre){
+  fetch('/api/llm/ordre', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ordre:ordre}) })
+    .then(r=>r.json()).then(j=>{ if(j.ok) loadMoteurs(); else alert('Refusé : '+(j.error||'')); })
+    .catch(e=>alert('Erreur : '+e.message));
+}
+function bougerMoteur(id, d){
+  const o = (MOTEURS_ETAT.ordre||[]).slice(); const i = o.indexOf(id);
+  if(i<0 || i+d<0 || i+d>=o.length) return;
+  o.splice(i+d,0,o.splice(i,1)[0]); _appliquerOrdre(o);
+}
+function retirerMoteur(id){
+  const o = (MOTEURS_ETAT.ordre||[]).filter(x=>x!==id);
+  if(!o.length){ alert('Il faut garder au moins un moteur.'); return; }
+  _appliquerOrdre(o);
+}
+function ajouterMoteur(id){ _appliquerOrdre((MOTEURS_ETAT.ordre||[]).concat([id])); }
+
+async function voirJournal(){
+  const z = document.getElementById('llm-journal');
+  z.innerHTML = '<p class="hint">Chargement…</p>';
+  try {
+    const r = await fetch('/api/llm/journal?n=25');
+    const j = await r.json();
+    if(!(j.appels||[]).length){ z.innerHTML = '<p class="hint">Journal vide.</p>'; return; }
+    let h = '<table class="llm-table"><thead><tr><th>Quand</th><th>Agent</th><th>Moteur</th><th>Modèle</th><th>Durée</th><th>État</th></tr></thead><tbody>';
+    j.appels.forEach(a => {
+      h += '<tr><td>'+_ech((a.ts||'').slice(11,19))+'</td><td>'+_ech(a.agent)+'</td>'
+         + '<td>'+_ech(a.libelle||a.moteur||'—')+'</td><td>'+_ech(a.modele||'—')+'</td>'
+         + '<td>'+(a.ms!=null?a.ms+' ms':'—')+'</td>'
+         + '<td'+(a.statut!=='ok'?' class="ko"':'')+'>'+_ech(a.statut==='ok'?'ok':(a.raison||'échec'))+'</td></tr>';
+    });
+    z.innerHTML = h+'</tbody></table>';
+  } catch(e){ z.innerHTML = '<p class="hint">Journal indisponible : '+_ech(e.message)+'</p>'; }
+}
+
 function go(v){
   document.querySelectorAll('.view').forEach(el=>el.classList.toggle('on',el.id==='view-'+v));
   document.querySelectorAll('.nav button').forEach(b=>{if(b.dataset.view===v)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   if(v==='hist')renderHistory();
   if(v==='apps')loadApps();
+  if(v==='llm')loadMoteurs();
   window.scrollTo(0,0);
 }
 

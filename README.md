@@ -60,7 +60,7 @@ ignoré par git).
 
 ---
 
-## Les six bancs
+## Les sept bancs
 
 Rien ne s'importe dans n8n sans être passé par eux. Chacun prouve une chose que les autres ne
 peuvent pas prouver.
@@ -71,6 +71,7 @@ node deploy/vps/bench/apps.js                                 # les applications
 node deploy/vps/bench/socle.js                                # instances réelles, démontage
 node deploy/vps/bench/orchestrateur.js                        # le câblage des 102 nœuds
 node deploy/vps/bench/front.js                                # l'interface, dans Chromium
+node deploy/vps/bench/llm.js                                  # la passerelle de modèles
 FORGE_SPECS_DIR=… node deploy/vps/bench/chaine.js             # la chaîne, sur de vrais CDC
 node deploy/vps/bench/revue.js                                # agrège, et échoue s'il reste un échec
 ```
@@ -83,13 +84,17 @@ Le détail de chaque banc est dans le RUNBOOK.
 
 Au 5 décembre 2026 : **9 cahiers des charges réels sur 9** passent la chaîne complète avec le
 verdict « prouvé par exécution » ; 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **0 échec** sur les 549 vérifications des bancs, les 107 tests que les applications
+navigateur. **0 échec** sur les 567 vérifications des bancs, les 107 tests que les applications
 générées exécutent elles-mêmes et les 68 exécutions d'agents.
 
 **21 des 22 workflows travaillent sur du code issu de vrais documents** : la chaîne porte
 désormais le Spec Linter, les onze agents d'analyse (QA, Documentation, Code Review, SAST, SCA,
 Secrets, Tests L0, Version Manager, ZIP Analyzer, Knowledge Memory) et l'observation. Le seul
 restant est l'Orchestrateur, éprouvé séparément avec des agents simulés.
+
+Le choix du moteur de langage se fait dans le panel, onglet **Moteurs** : l'ordre d'essai, la
+bascule automatique quand un gratuit est épuisé, et surtout **quel moteur a réellement répondu**
+par agent — mesuré, pas déduit. Aucune clé de fournisseur ne traverse plus un workflow.
 
 Trois réserves, écrites sans les atténuer : **tout est mesuré LLM coupé** ; **l'Orchestrateur n'a
 jamais piloté les vrais agents** (la chaîne est prouvée agent par agent, le câblage avec des

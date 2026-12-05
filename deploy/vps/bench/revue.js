@@ -12,6 +12,7 @@
 //   node deploy/vps/bench/socle.js          # produit socle-report.json
 //   node deploy/vps/bench/orchestrateur.js  # produit orchestrateur-report.json
 //   node deploy/vps/bench/front.js          # produit front-report.json (navigateur réel)
+//   node deploy/vps/bench/llm.js            # produit llm-report.json (passerelle de modèles)
 //   FORGE_SPECS_DIR=… node .../chaine.js    # produit chaine-report.json
 //   node deploy/vps/bench/revue.js          # réécrit la section mesurée
 // ════════════════════════════════════════════════════════════════════════════
@@ -63,6 +64,7 @@ const socle = lire('socle-report.json');
 const orch = lire('orchestrateur-report.json');
 const chaine = lire('chaine-report.json');
 const front = lire('front-report.json');
+const passerelle = lire('llm-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -126,6 +128,10 @@ if (front) {
     bloc += '| Interface — en échec | ' + front.echecs + ' |\n';
   }
 }
+if (passerelle) {
+  bloc += '| Passerelle de modèles — vérifications | ' + (passerelle.verifications || []).length + ' |\n';
+  bloc += '| Passerelle de modèles — en échec | ' + passerelle.en_echec + ' |\n';
+}
 bloc += '\n**Statut de chaque agent, par cas d\'entrée**\n\n';
 bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |\n|---|---|---|---|\n';
 bloc += lignes.join('\n') + '\n';
@@ -180,7 +186,9 @@ console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces
     + orch.constats_connus_ouverts + ' constat(s) connu(s)' : '')
   + (chaine ? ', chaîne : ' + (chaine.verifications || []).length + ' vérifications, ' + chaine.en_echec + ' en échec' : '')
   + (front ? (front.executed === false ? ', interface : BANC NON EXÉCUTÉ (' + (front.reason || '') + ')'
-    : ', interface : ' + front.total + ' vérifications, ' + front.echecs + ' en échec') : ''));
+    : ', interface : ' + front.total + ' vérifications, ' + front.echecs + ' en échec') : '')
+  + (passerelle ? ', passerelle : ' + (passerelle.verifications || []).length + ' vérifications, ' + passerelle.en_echec + ' en échec' : ''));
 process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec)
   || (orch && orch.en_echec) || (chaine && chaine.en_echec)
-  || (front && (front.executed === false || front.echecs)) ? 1 : 0);
+  || (front && (front.executed === false || front.echecs))
+  || (passerelle && passerelle.en_echec) ? 1 : 0);

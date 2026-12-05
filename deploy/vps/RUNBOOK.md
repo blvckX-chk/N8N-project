@@ -204,27 +204,61 @@ docker exec videos-gen-caddy-1 caddy reload --config /etc/caddy/Caddyfile
 
 ---
 
-## 5. Moteurs LLM (switch-llm.sh)
+## 5. Moteurs de langage — le sélecteur du panel
+
+Les agents n'appellent **plus aucun fournisseur directement**. Ils s'adressent tous à une
+passerelle interne du panel (`http://forge-panel:3001/llm/chat`, jamais publiée, jamais routée
+par Caddy), qui :
+
+- essaie les moteurs **dans l'ordre choisi dans le panel**, onglet « Moteurs » ;
+- s'arrête au premier qui répond ; bascule sur le suivant en cas de quota atteint (429), de
+  crédits épuisés (402), de clé refusée, de panne (5xx) ou de silence ;
+- consigne, pour chaque appel, **quel moteur a réellement répondu**, pour quel agent, en combien
+  de temps et pour combien de jetons.
+
+### Conséquences, à connaître
+
+- **Les clés ne vivent plus que dans le panel.** Une clé de fournisseur ne traverse plus jamais
+  un workflow n8n. Les variables `TCHAVI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`,
+  `MISTRAL_API_KEY`, `OPENROUTER_API_KEY` et `FALLBACK_LLM_*` se déclarent sur `forge-panel`.
+- **`switch-llm.sh` a été supprimé.** Il réécrivait le modèle dans les fichiers de workflow et
+  exigeait un réimport : ce n'était pas un choix, c'était une manœuvre. Le panel fait mieux, à
+  chaud, et dit ce qui s'est réellement passé.
+- **Un moteur sans clé n'est jamais appelé** : il apparaît « clé absente » dans le panel.
+- **`LLM_GATEWAY_TOKEN`** est une barrière interne. Sans lui, quiconque atteint `forge_net`
+  relaierait des clés payantes. Le même jeton se donne à `forge-panel` et à `forge-n8n`.
+
+### Les trois profils
+
+Un agent ne nomme pas un modèle, il nomme un **profil** — et chaque moteur dit quel modèle il
+met derrière. Un fournisseur qui renomme ses modèles ne casse donc rien.
+
+| Profil | Qui l'emploie | Intention |
+|---|---|---|
+| `code` | Architect, QA, Frontend (amélioration) | Le meilleur modèle disponible |
+| `rapide` | Spec Normalizer | Lecture d'un document : vitesse et coût |
+| `doc` | Documentation | Rédaction : un modèle bavard suffit |
+
+Chaque modèle se surcharge sans reconstruire d'image : `GROQ_MODEL_CODE`, `TCHAVI_MODEL_DOC`,
+`CEREBRAS_MODEL_RAPIDE`, et ainsi de suite.
+
+### Vérifier
 
 ```bash
-bash deploy/vps/switch-llm.sh tchavi    # QUALITÉ — Claude Sonnet 5.5 (défaut)
-bash deploy/vps/switch-llm.sh fast      # RAPIDE — gpt-4o-mini (démo live courte)
-bash deploy/vps/switch-llm.sh mistral   # SECOURS — Mistral (si plus de crédit Tchavi)
-bash deploy/vps/import-workflows.sh     # TOUJOURS réimporter après un switch
+# Depuis le VPS, sur le réseau interne :
+docker exec forge-n8n wget -qO- http://forge-panel:3001/llm/etat | head -c 400
 ```
 
-- Agents critiques (Architecte, Backend, Frontend, QA) : `claude-sonnet-5-5`.
-- Léger (Spec_Normalizer, OCR) : `gpt-4o-mini`. Documentation : `llama-3.3-70b`.
-- Embeddings RAG : `mistral-embed` (api.mistral.ai) — **jamais** touché par le
-  switch (Tchavi n'expose pas d'embeddings ; RAG en mode dégradé si Mistral absent).
-
----
+Dans le panel, onglet **Moteurs** : l'ordre d'essai, les moteurs sans clé, et la table
+« Moteur réellement utilisé » par agent. Cette table est **mesurée**, pas déduite de la
+configuration — c'est la différence entre croire qu'on tourne sur Tchavi et le savoir.
 
 ## 6. Stratégie soutenance
 
 - **Pré-générer** la veille une app complexe sur **Sonnet** (preuve de qualité :
   ZIP + app déployée + scores de sécurité).
-- Pour un **run live court** (< 3 min) : profil `fast` (`switch-llm.sh fast`).
+- Pour un **run live court** (< 3 min) : dans le panel, onglet **Moteurs**, placer un moteur
+  gratuit et rapide (Groq, Cerebras) en tête — la bascule est immédiate, sans réimport.
 - Une génération Sonnet complète peut dépasser 7 min → le panel attend **20 min**
   (ne jamais dépendre d'un run live long pendant la soutenance).
 
@@ -279,6 +313,7 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 
 | Agent | Version | Date | Changement |
 |---|---|---|---|
+| Panel + 5 agents | 7.4 / Normalizer 1.27, Architect 5.19, QA 5.17, Frontend 6.38, Documentation 5.13 | 2026-12-05 | **Sélecteur de moteur de langage.** Les neuf nœuds d'appel de modèle pointaient vers Tchavi **en dur**, avec un unique secours Groq ; changer de moteur exigeait de réécrire les workflows puis de les réimporter, et **personne ne savait quel moteur avait réellement répondu** — un agent dégradé et un agent servi par le secours gratuit rendaient la même sortie. Les neuf nœuds s'adressent désormais à une passerelle interne du panel (port 3001, jamais publié) qui essaie les moteurs dans l'ordre choisi à l'écran, bascule sur quota atteint, crédits épuisés, clé refusée, panne ou silence, et consigne qui a servi quel agent. Six moteurs au registre (Tchavi, Groq, Cerebras, Mistral, OpenRouter, emplacement libre) ; **un moteur sans clé n'est jamais appelé**. Un agent nomme un PROFIL (`code`, `rapide`, `doc`), jamais un modèle : un fournisseur qui renomme ses modèles ne casse rien. **Aucune clé ne traverse plus un workflow.** Banc dédié `bench/llm.js` : 18 vérifications contre de faux fournisseurs qui rendent les vrais codes (429, 500, silence, 400) — ordre respecté, bascule, échec honnête quand tous tombent, et **aucun relais ouvert** : ni URL, ni clé, ni en-tête de l'appelant ne traversent. `switch-llm.sh` supprimé |
 | ZIP Analyzer | 2.7 | 2026-12-05 | **Il ne savait pas lire une archive compressée, et ne le disait pas.** La décompression DEFLATE passait par `require('zlib')` — or un nœud Code n8n n'a pas accès aux modules natifs (politique par défaut). Sur une archive produite par n'importe quel outil normal, l'agent lisait **1 entrée sur 22** et annonçait pourtant `extraction_ok: true`. En production le défaut dormait : le panel écrit ses ZIP **non compressés** (méthode 0). Mais le mode amélioration invite l'utilisateur à renvoyer son ZIP, et là l'état existant revenait presque vide — l'un des mécanismes du piège connu « une v1.0 vide se propage à ses v1.0.x ». Corrigé par un **décompresseur DEFLATE en JavaScript pur** (RFC 1951, blocs stockés, Huffman fixe et dynamique), éprouvé contre zlib sur 24 cas (tailles et niveaux variés, données aléatoires comprises) ; `require('zlib')` reste tenté en premier. L'agent **déclare** désormais `entries_seen`, `entries_unread` et passe `extraction_ok` à faux dès qu'une entrée lui échappe. Second défaut du même agent : la détection des magasins cherchait `app.post('membres'` alors que le code écrit `app.post('/membres'` — **la barre oblique manquait**, donc `existing_stores` était TOUJOURS vide. L'agent lit maintenant `APP_META`, le registre que l'application déclare pour cela, et ne retombe sur l'expression régulière (corrigée) que pour une application qui n'en porterait pas |
 | Knowledge Memory | 2.3 | 2026-12-05 | **La boucle de mémoire était rompue à sa sortie.** La lecture trouvait bien les entrées (« 1 entrée pertinente »), mais la mise en forme ne retenait que `summary` : les entrées, leur score et le vectoriseur employé étaient jetés. L'Architecte, qui demande trois spécifications voisines pour s'en inspirer, ne recevait donc **jamais rien**. La réponse porte désormais `entries`, `count`, `stored`, `embedder` et `degraded` — ce dernier pour qu'un repli silencieux ne passe plus pour un succès (R5). Mesuré : 3 entrées rendues, similarité 1.000, vectoriseur `local-hash-512` déclaré |
 | Frontend | 6.37 | 2026-12-05 | **L'interface a été ouverte dans un vrai navigateur pour la première fois, et elle ne fonctionnait pas.** (1) **Script embarqué refusé par la CSP** : toute la logique de `login.html` était dans un `<script>` que la politique du serveur généré (`script-src 'self'`) refuse. La page s'affichait et rien ne marchait : ni la bascule inscription, ni l'œil du mot de passe, ni l'envoi du formulaire — qui repartait en POST vers `login.html` servi en statique. **Aucune connexion possible, application inatteignable par son interface.** Le script vit désormais dans `login.js` ; la CSP n'est pas desserrée. (2) **Dix appels authentifiés avant de connaître la session** : les vingt gestionnaires `DOMContentLoaded` chargeaient les listes pendant que la garde interrogeait `/api/me`. L'amorçage est retenu jusqu'à la réponse ; une visite non connectée ne produit plus qu'un seul appel. Le flux d'événements (SSE) attend lui aussi la session. (3) **L'interface ne couvrait que les ressources nommées dans `priority_endpoints`** : un magasin du cahier des charges absent de cette liste disparaîssait de l'interface, sans un mot, alors que le serveur servait sa route (mesuré : 1 ressource sur 7). La spécification est désormais la source, les endpoints ne précisent que les chemins ; les chemins déduits par convention sont déclarés dans `routes_by_convention`. (4) Le bandeau de confirmation recouvrait le bouton « Déconnexion ». (5) **Documentation interactive** : nouvel onglet « API » qui lit `/openapi.json` servi par l'application et exécute chaque appel avec la session en cours — sans bibliothèque externe, la CSP n'autorisant que la même origine |

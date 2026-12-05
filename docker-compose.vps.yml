@@ -39,6 +39,11 @@ services:
       # exploitation. SANS cette variable ils répondent ERROR : ils ne doivent
       # rien inventer quand ils n'ont pas d'instance à observer.
       - TRIAL_URL=http://forge-deploy:4001
+      # Les agents n'appellent plus aucun fournisseur directement : ils passent
+      # par la passerelle du panel, qui choisit le moteur et consigne lequel a
+      # réellement répondu.
+      - LLM_GATEWAY_URL=http://forge-panel:3001/llm/chat
+      - LLM_GATEWAY_TOKEN=${LLM_GATEWAY_TOKEN:-}
       - TRIAL_TTL_S=${TRIAL_TTL_S:-900}
       # Tarif horaire de l'hébergement. Sans lui, l'agent de coût ne rend aucun
       # montant : un coût en dollars se calcule, il ne se mesure pas.
@@ -128,6 +133,22 @@ services:
       - DATA_DIR=/app/data
       - CREDITS_WARN=${CREDITS_WARN:-500}
       - CREDITS_CRITICAL=${CREDITS_CRITICAL:-150}
+      # ── Passerelle de modèles de langage ──────────────────────────────
+      # Les clés des fournisseurs vivent DÉSORMAIS ICI, et nulle part ailleurs :
+      # les agents n8n appellent la passerelle du panel, qui seule détient les
+      # clés. Une clé ne traverse plus jamais un workflow.
+      - TCHAVI_API_KEY=${TCHAVI_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - CEREBRAS_API_KEY=${CEREBRAS_API_KEY:-}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - FALLBACK_LLM_URL=${FALLBACK_LLM_URL:-}
+      - FALLBACK_LLM_KEY=${FALLBACK_LLM_KEY:-}
+      - FALLBACK_LLM_MODEL=${FALLBACK_LLM_MODEL:-}
+      - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-8000}
+      # Barrière interne : sans jeton, quiconque atteint forge_net relaierait
+      # des clés payantes. Le même jeton est donné à n8n ci-dessous.
+      - LLM_GATEWAY_TOKEN=${LLM_GATEWAY_TOKEN:-}
     volumes:
       - forge-panel-data:/app/data
     networks: [forge_net]

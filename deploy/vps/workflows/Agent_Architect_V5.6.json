@@ -1,5 +1,5 @@
 {
-  "name": "Agent Architect V5.18",
+  "name": "Agent Architect V5.19",
   "nodes": [
     {
       "parameters": {
@@ -63,7 +63,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return [{\n  json: {\n    model: \"claude-sonnet-5\",\n    messages: [\n      { role: \"system\", content: \"Tu es un architecte logiciel expert. Retourne UNIQUEMENT un JSON valide.\" },\n      { role: \"user\",   content: $json.prompt }\n    ],\n    temperature: 0,\n    max_tokens: 5000\n  }\n}];"
+        "jsCode": "return [{\n  json: {\n    // La passerelle choisit le moteur : elle a besoin du PROFIL (quelle\n    // qualité de modèle), de l'agent et de la tâche, pour que le panel\n    // puisse dire quel moteur a réellement servi quel agent.\n    profil: 'code', agent: 'Architect', task_id: (typeof input !== 'undefined' && input && input.task_id) || (typeof inp !== 'undefined' && inp && inp.task_id) || null,\n    model: \"claude-sonnet-5\",\n    messages: [\n      { role: \"system\", content: \"Tu es un architecte logiciel expert. Retourne UNIQUEMENT un JSON valide.\" },\n      { role: \"user\",   content: $json.prompt }\n    ],\n    temperature: 0,\n    max_tokens: 5000\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -103,7 +103,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://tchavi.com/api/v1/chat/completions",
+        "url": "={{ $env.LLM_GATEWAY_URL || 'http://forge-panel:3001/llm/chat' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -112,8 +112,8 @@
               "value": "application/json"
             },
             {
-              "name": "Authorization",
-              "value": "=Bearer {{ $env.TCHAVI_API_KEY }}"
+              "name": "X-Forge-Token",
+              "value": "={{ $env.LLM_GATEWAY_TOKEN || \"\" }}"
             }
           ]
         },
@@ -207,7 +207,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.FALLBACK_LLM_URL || 'https://api.groq.com/openai/v1/chat/completions' }}",
+        "url": "={{ $env.LLM_GATEWAY_URL || 'http://forge-panel:3001/llm/chat' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -216,8 +216,8 @@
               "value": "application/json"
             },
             {
-              "name": "Authorization",
-              "value": "=Bearer {{ $env.FALLBACK_LLM_KEY || $env.GROQ_API_KEY }}"
+              "name": "X-Forge-Token",
+              "value": "={{ $env.LLM_GATEWAY_TOKEN || \"\" }}"
             }
           ]
         },
@@ -340,7 +340,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Charge utile du failover (LLM gratuit, ex. Groq) — construite ici car $('…').first()\n// ne se résout pas dans le body d'un httpRequest (règle R2). Le nœud HTTP envoie ={{ $json }}.\nconst src = $('Build Payload').first().json;\nconst out = { model: $env.FALLBACK_LLM_MODEL || 'llama-3.3-70b-versatile', messages: src.messages || [] };\nif (typeof src.temperature === 'number') out.temperature = src.temperature;\nif (typeof src.top_p === 'number') out.top_p = src.top_p;\n// Les modèles gratuits plafonnent la sortie : on borne max_tokens pour éviter un 400\nout.max_tokens = Math.min(Number(src.max_tokens) || 4096, Number($env.FALLBACK_LLM_MAX_TOKENS) || 8000);\nreturn [{ json: out }];"
+        "jsCode": "// Charge utile du failover (LLM gratuit, ex. Groq) — construite ici car $('…').first()\n// ne se résout pas dans le body d'un httpRequest (règle R2). Le nœud HTTP envoie ={{ $json }}.\nconst src = $('Build Payload').first().json;\nconst out = {\n  // Le secours doit se nommer comme l'appel principal : sans profil ni\n  // agent, le journal de la passerelle attribuerait l'appel à « inconnu ».\n  profil: 'code', agent: 'Architect', task_id: src.task_id || (typeof input !== 'undefined' && input && input.task_id) || null, model: $env.FALLBACK_LLM_MODEL || 'llama-3.3-70b-versatile', messages: src.messages || [] };\nif (typeof src.temperature === 'number') out.temperature = src.temperature;\nif (typeof src.top_p === 'number') out.top_p = src.top_p;\n// Les modèles gratuits plafonnent la sortie : on borne max_tokens pour éviter un 400\nout.max_tokens = Math.min(Number(src.max_tokens) || 4096, Number($env.FALLBACK_LLM_MAX_TOKENS) || 8000);\nreturn [{ json: out }];"
       },
       "id": "bace4d36-7b55-4549-853f-14a6e4ac7d2c",
       "name": "Fallback Payload",

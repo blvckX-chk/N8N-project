@@ -155,8 +155,11 @@ cible native reste annoncée, jamais prouvée — et le document le dira ainsi.
   le même projet déclenche le **mode amélioration**, qui saute les invariants déterministes : une
   v1.0 vide se propage alors à toutes ses v1.0.x.
 - **Les cahiers des charges ne sont jamais dans le dépôt.** Ils vivent dans le Drive ; les bancs
-  les lisent par `FORGE_SPECS_DIR`. Les clés non plus : elles se lisent par `$env`, depuis
-  `.env.vps`, qui est ignoré par git.
+  les lisent par `FORGE_SPECS_DIR`.
+- **Les clés de modèle ne vivent que dans le panel.** Depuis le 5 décembre, aucun workflow n'en
+  porte : les agents appellent la passerelle interne du panel, qui seule détient les clés et
+  choisit le moteur. Les clés se déclarent dans `.env.vps`, ignoré par git, et sont données au
+  seul conteneur `forge-panel`. Un workflow part dans le dépôt ; une clé, non.
 
 ---
 
