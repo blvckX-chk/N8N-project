@@ -440,7 +440,32 @@ les neuf ». Ce champ n'existe pas sur ce chemin : je lisais une valeur absente.
 `read_as` : `structure_du_document` ou `mots_cles`. Vérifié : un document structuré donne le
 premier, un texte libre le second.
 
-### Trois défauts que la lecture correcte a fait apparaître
+### Les deux vulnérabilités, corrigées à leur racine (5 décembre)
+
+**A01-PRIVESC.** Le journal d'audit est désormais toujours gardé. La cause n'était pas une garde
+oubliée : quand la spécification ne déclarait aucun rôle, le système de rôles **entier** était
+absent — pas de colonne `role`, pas de `requireRole`, personne pour garder quoi que ce soit. Le
+générateur l'assumait (« admin si RBAC, sinon utilisateur authentifié ») et c'était le mauvais
+choix : un journal qui enregistre les actions et les identifiants de tous les comptes n'a pas de
+lecteur légitime autre qu'un administrateur. Les rôles sont donc activés d'office, et un test
+généré éprouve le 403 dans chaque application.
+
+**A01-IDOR.** Le partage devient une décision d'architecture, déclarée à trois endroits :
+
+| Niveau | Ce qui change |
+|---|---|
+| Architect 5.17 | Décide sur trois critères (racine sans parent, référencée ou nommée comme un catalogue, aucun champ nominatif) et l'écrit dans `architecture.md` avec son motif et la mention « à relire avant toute mise en service » |
+| Backend 6.46 | **Obéit** à cette décision ; sa déduction interne ne sert plus que de filet pour les entrées antérieures. `APP_META` déclare `shared_read` et son motif |
+| DAST 2.1 | Lit cette déclaration : une lecture croisée assumée n'est plus un constat, mais une **modification** croisée reste critique. Nouveau contrôle **A01-PARTAGE-PII** : une ressource déclarée publique qui porte des champs nominatifs est un constat de gravité élevée |
+
+Le point de méthode : le DAST avait **raison** de signaler le doute, puisque rien ne lui disait que
+l'exposition était voulue. On ne l'a pas fait taire — on a rendu la décision explicite, et on a
+ajouté le contrôle qui vérifie qu'elle ne couvre pas une fuite de données personnelles.
+
+Mesuré sur les 9 documents : **0 constat du DAST** (contre 2 documents avec un IDOR critique), et
+les verdicts « prouvé par exécution » passent de 4 à **6 sur 9**.
+
+### Ce qui reste : deux familles de tests générés en échec
 
 Le banc fait son travail : des applications fidèles aux documents échouent là où des applications
 génériques passaient.
