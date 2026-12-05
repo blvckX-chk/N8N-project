@@ -9,6 +9,10 @@
 //
 //   node deploy/vps/bench/bench.js <app>    # produit report.json
 //   node deploy/vps/bench/apps.js           # produit apps-report.json
+//   node deploy/vps/bench/socle.js          # produit socle-report.json
+//   node deploy/vps/bench/orchestrateur.js  # produit orchestrateur-report.json
+//   node deploy/vps/bench/front.js          # produit front-report.json (navigateur réel)
+//   FORGE_SPECS_DIR=… node .../chaine.js    # produit chaine-report.json
 //   node deploy/vps/bench/revue.js          # réécrit la section mesurée
 // ════════════════════════════════════════════════════════════════════════════
 'use strict';
@@ -57,6 +61,8 @@ const agents = lire('report.json');
 const apps = lire('apps-report.json');
 const socle = lire('socle-report.json');
 const orch = lire('orchestrateur-report.json');
+const chaine = lire('chaine-report.json');
+const front = lire('front-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -104,6 +110,22 @@ if (orch) {
   bloc += '| Orchestrateur — en échec | ' + orch.en_echec + ' |\n';
   bloc += '| Orchestrateur — constats connus non résolus | ' + orch.constats_connus_ouverts + ' |\n';
 }
+if (chaine) {
+  bloc += '| Chaîne complète — cahiers des charges réels | ' + chaine.documents + ' |\n';
+  bloc += '| Chaîne complète — vérifications | ' + (chaine.verifications || []).length + ' |\n';
+  bloc += '| Chaîne complète — en échec | ' + chaine.en_echec + ' |\n';
+}
+if (front) {
+  // Un banc d'interface sans navigateur ne vaut rien : s'il n'a pas pu
+  // s'exécuter, la revue le dit au lieu de taire la ligne.
+  if (front.executed === false) {
+    bloc += '| Interface — banc NON EXÉCUTÉ | ' + (front.reason || 'raison non précisée') + ' |\n';
+  } else {
+    bloc += '| Interface — cas ouverts dans un vrai navigateur (' + front.navigateur + ') | ' + (front.cas || []).length + ' |\n';
+    bloc += '| Interface — vérifications | ' + front.total + ' |\n';
+    bloc += '| Interface — en échec | ' + front.echecs + ' |\n';
+  }
+}
 bloc += '\n**Statut de chaque agent, par cas d\'entrée**\n\n';
 bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |\n|---|---|---|---|\n';
 bloc += lignes.join('\n') + '\n';
@@ -120,6 +142,15 @@ if (socle) {
   (socle.verifications || []).forEach(function (v) {
     bloc += '| ' + (v.cas && v.cas.indexOf('(') === 0 ? v.cas + ' ' : '') + v.label.replace(/\|/g, '\\|')
       + ' | ' + (v.ok ? 'ok' : '**ÉCHEC**') + (v.detail ? ' — ' + String(v.detail).split('\n')[0].replace(/\|/g, '\\|') : '') + ' |\n';
+  });
+}
+if (front && front.executed !== false) {
+  bloc += '\n**Interface générée** (banc `front.js` — parcours réel dans ' + front.navigateur + ', LLM ' + front.llm + ')\n\n';
+  bloc += '| Cas | Appels refusés avant connexion | Création par le formulaire | Console |\n|---|---|---|---|\n';
+  (front.cas || []).forEach(function (c) {
+    bloc += '| `' + c.cas + '` | ' + (c.arret ? 'ARRÊT — ' + c.arret : (c.appels_non_connecte == null ? '—' : c.appels_non_connecte))
+      + ' | ' + (c.creation ? (c.creation.avant + ' → ' + c.creation.apres + (c.creation.affichee ? ', ligne affichée' : '')) : '—')
+      + ' | ' + ((c.erreurs_console || []).length ? '**' + c.erreurs_console.length + ' erreur(s)**' : 'propre') + ' |\n';
   });
 }
 if (orch && (orch.constats_connus || []).length) {
@@ -146,5 +177,10 @@ console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces
   + (apps ? ', ' + apps.total_tests + ' tests d\'applications, ' + apps.cas_en_echec + ' en échec' : '')
   + (socle ? ', socle : ' + (socle.verifications || []).length + ' vérifications, ' + socle.en_echec + ' en échec' : '')
   + (orch ? ', orchestrateur : ' + (orch.verifications || []).length + ' vérifications, ' + orch.en_echec + ' en échec, '
-    + orch.constats_connus_ouverts + ' constat(s) connu(s)' : ''));
-process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec) || (orch && orch.en_echec) ? 1 : 0);
+    + orch.constats_connus_ouverts + ' constat(s) connu(s)' : '')
+  + (chaine ? ', chaîne : ' + (chaine.verifications || []).length + ' vérifications, ' + chaine.en_echec + ' en échec' : '')
+  + (front ? (front.executed === false ? ', interface : BANC NON EXÉCUTÉ (' + (front.reason || '') + ')'
+    : ', interface : ' + front.total + ' vérifications, ' + front.echecs + ' en échec') : ''));
+process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec)
+  || (orch && orch.en_echec) || (chaine && chaine.en_echec)
+  || (front && (front.executed === false || front.echecs)) ? 1 : 0);

@@ -279,6 +279,8 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 
 | Agent | Version | Date | Changement |
 |---|---|---|---|
+| Frontend | 6.37 | 2026-12-05 | **L'interface a été ouverte dans un vrai navigateur pour la première fois, et elle ne fonctionnait pas.** (1) **Script embarqué refusé par la CSP** : toute la logique de `login.html` était dans un `<script>` que la politique du serveur généré (`script-src 'self'`) refuse. La page s'affichait et rien ne marchait : ni la bascule inscription, ni l'œil du mot de passe, ni l'envoi du formulaire — qui repartait en POST vers `login.html` servi en statique. **Aucune connexion possible, application inatteignable par son interface.** Le script vit désormais dans `login.js` ; la CSP n'est pas desserrée. (2) **Dix appels authentifiés avant de connaître la session** : les vingt gestionnaires `DOMContentLoaded` chargeaient les listes pendant que la garde interrogeait `/api/me`. L'amorçage est retenu jusqu'à la réponse ; une visite non connectée ne produit plus qu'un seul appel. Le flux d'événements (SSE) attend lui aussi la session. (3) **L'interface ne couvrait que les ressources nommées dans `priority_endpoints`** : un magasin du cahier des charges absent de cette liste disparaîssait de l'interface, sans un mot, alors que le serveur servait sa route (mesuré : 1 ressource sur 7). La spécification est désormais la source, les endpoints ne précisent que les chemins ; les chemins déduits par convention sont déclarés dans `routes_by_convention`. (4) Le bandeau de confirmation recouvrait le bouton « Déconnexion ». (5) **Documentation interactive** : nouvel onglet « API » qui lit `/openapi.json` servi par l'application et exécute chaque appel avec la session en cours — sans bibliothèque externe, la CSP n'autorisant que la même origine |
+| Backend | 6.53 | 2026-12-05 | (1) **L'application sert enfin sa propre interface** (`express.static` + repli `index.html`). Elle ne le faisait pas : le service d'hébergement injectait le service statique dans `server.js` après coup, ce qui masquait le défaut — **le ZIP livré à l'utilisateur contenait une interface que son serveur ne servait pas**. (2) **Ce que le serveur impose, l'interface le propose** : les énumérations déduites de la spécification (`type_piece ∈ cni / passeport / carte_consulaire`) étaient validées à l'écriture mais absentes du modèle transmis au Frontend — champ de saisie libre, puis 400 pour une valeur que rien à l'écran n'interdisait. Le modèle de données sorti du générateur porte désormais ces énumérations, et le Frontend les rend en liste de choix. (3) **`GET /openapi.json`** (authentifié) dérivé à l'exécution d'`APP_META` : il décrit les routes réellement servies, et peut donc diverger de l'`openapi.json` de l'Architecte, qui est l'intention de conception — c'est précisément ce qu'on veut pouvoir constater |
 | Backend | 6.50 | 2026-12-05 | **Quatre défauts révélés par les applications fidèles aux documents.** (1) **Contrôle réglementaire inversé** : la règle « les transactions ≥ 15 000 000 F CFA SONT DÉCLARÉES à la CENTIF » faisait dériver la condition `situation = 'declaree'` (le radical « declar » figure dans le texte) — la conséquence devenait la condition, donc le seuil ne se déclenchait jamais. Un champ de statut ne conditionne plus un seuil. (2) **Apostrophe échappée une fois de trop** dans les conditions passées par `JSON.stringify` : le SQL recevait `instrument = \\'especes\\'`, la requête échouait et le `catch` l'avalait — contrôle muet. Les deux autres emplois de `\\'` sont corrects (SQL dans une chaîne JS entre apostrophes). (3) Le test d'unicité n'envoyait pas la valeur à dupliquer quand le champ était facultatif : colonne `NULL`, et un index unique SQLite autorise plusieurs `NULL`. (4) Profondeur des fixtures portée de 2 à 4 niveaux de clés étrangères (`reponses → campagnes → solutions → editeurs`). Plus : le libellé d'une règle n'est plus coupé en plein mot, par une fonction partagée entre l'application et ses tests |
 | Architect | 5.18 | 2026-12-05 | **Resserrage de la décision d'unicité**, qui s'était retournée contre elle-même : une règle citant « montant » faisait décréter `operations.montant` unique, et la deuxième écriture légitime recevait un 409 — exactement le risque annoncé dans son propre commentaire. Deux conditions ajoutées : une **mesure** n'est jamais un identifiant naturel (montant, prix, durée, taux, solde, note…, et tout nombre sans nom d'identifiant), et le mot qui dit l'unicité doit se trouver **près** du nom de champ, pas ailleurs dans la phrase. Mesuré : les 9 documents ne retiennent plus que de vrais identifiants (`numero_piece`, `numero_compte`, `numero_agrement`, `reference_inscription`…) |
 | Backend | 6.46 | 2026-12-05 | **Deux constats du DAST dynamique corrigés à leur racine.** (1) **A01-PRIVESC** : quand la spécification ne déclarait aucun rôle, le système de rôles entier était absent — pas de colonne `role`, pas de `requireRole`, personne pour garder la route — et le journal d'audit, qui enregistre les actions et identifiants de TOUS les comptes, était lisible par n'importe quel compte authentifié. C'était un choix assumé du générateur (« admin si RBAC, sinon utilisateur authentifié ») et c'était le mauvais. Les rôles sont désormais activés d'office puisque ce journal est toujours émis, et la garde est inconditionnelle. Un test généré éprouve le 403. (2) **A01-IDOR** : le partage d'une ressource est maintenant DÉCIDÉ par l'Architect ; la déduction interne ne sert plus que de filet pour les entrées antérieures. `APP_META` déclare `shared_read` et son motif, pour qu'un contrôle dynamique distingue un choix d'architecture d'une faille — et qu'un lecteur humain voie ce qui est exposé |
@@ -346,7 +348,7 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 | Normalizer / Architect / QA / Documentation | 1.21 / 5.12 / 5.13 / 5.9 | 2026-11-16 | Nœud « Fallback Payload » avant le retry Groq (corps non vide, `max_tokens` borné par `FALLBACK_LLM_MAX_TOKENS`, 8000 par défaut) |
 | Orchestrateur | 6.19 | 2026-11-15 | Les appels d'agents envoient l'objet complet du nœud « Build X Payload » ; ré-injection des invariants en improve si app existante vide |
 
-### Les trois bancs (à lancer avant tout import de workflow)
+### Les six bancs (à lancer avant tout import de workflow)
 
 ```bash
 # 1. Les agents, exécutés tels qu'ils seront importés dans n8n
@@ -357,9 +359,21 @@ node deploy/vps/bench/apps.js                                   # -> apps-report
 node deploy/vps/bench/socle.js                                  # -> socle-report.json
 # 4. L'Orchestrateur de bout en bout (100 nœuds, agents simulés, 5 scénarios)
 node deploy/vps/bench/orchestrateur.js                          # -> orchestrateur-report.json
-# 5. Réécrire la section mesurée de REVUE-AGENTS.md depuis les quatre rapports
+# 5. L'interface générée, OUVERTE DANS UN VRAI NAVIGATEUR (Chromium)
+node deploy/vps/bench/front.js                                  # -> front-report.json
+# 6. La chaîne complète sur de vrais cahiers des charges (hors dépôt)
+FORGE_SPECS_DIR=/chemin/vers/les/specs \
+  node deploy/vps/bench/chaine.js                               # -> chaine-report.json
+# 7. Réécrire la section mesurée de REVUE-AGENTS.md depuis les six rapports
 node deploy/vps/bench/revue.js        # sort en erreur s'il reste un échec
 ```
+
+Le banc du Frontend ne simule pas le navigateur : il lance Chromium, s'inscrit par le
+formulaire, ouvre chaque ressource du cahier des charges, crée un enregistrement par le
+formulaire, vérifie qu'il apparaît dans la liste, exécute un appel depuis la page de
+documentation et se déconnecte — sans une seule erreur de console. Sans Chromium il
+**échoue** et le dit : un compte rendu d'interface sans navigateur ne vaut rien. Les captures
+d'écran sont déposées dans `FORGE_FRONT_SHOTS` (par défaut à côté des applications générées).
 
 Le banc de l'Orchestrateur n'appelle aucun agent réel : il les simule et vérifie le CÂBLAGE —
 qu'une réponse soit toujours renvoyée, qu'aucun Merge ne reste affamé, que chaque agent soit
