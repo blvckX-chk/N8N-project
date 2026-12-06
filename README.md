@@ -82,10 +82,16 @@ Le détail de chaque banc est dans le RUNBOOK.
 
 ## L'état, en une ligne
 
-Au 5 décembre 2026 : **9 cahiers des charges réels sur 9** passent la chaîne complète avec le
-verdict « prouvé par exécution » ; 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **0 échec** sur les 567 vérifications des bancs, les 107 tests que les applications
-générées exécutent elles-mêmes et les 68 exécutions d'agents.
+Au 6 décembre 2026, sur **onze cahiers des charges professionnels** passés en PDF, comme en
+production : **9 lectures sur 11 couvrent leur document**, les 11 applications démarrent, passent
+leurs tests et résistent au DAST. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
+navigateur. 634 vérifications des bancs, **2 en échec** — et ces deux échecs sont le résultat
+attendu : deux documents que Forge lit encore mal, et que la chaîne refuse désormais de laisser
+passer en silence.
+
+Car une application qui tourne n'est pas une application fidèle. Depuis le 6 décembre, la chaîne
+compare ce que le document **déclare** à ce qui en a été **lu**, et échoue sur une lecture
+manifestement vide. C'est la mesure qui manquait le plus.
 
 **21 des 22 workflows travaillent sur du code issu de vrais documents** : la chaîne porte
 désormais le Spec Linter, les onze agents d'analyse (QA, Documentation, Code Review, SAST, SCA,
@@ -96,9 +102,10 @@ Le choix du moteur de langage se fait dans le panel, onglet **Moteurs** : l'ordr
 bascule automatique quand un gratuit est épuisé, et surtout **quel moteur a réellement répondu**
 par agent — mesuré, pas déduit. Aucune clé de fournisseur ne traverse plus un workflow.
 
-Trois réserves, écrites sans les atténuer : **tout est mesuré LLM coupé** ; **l'Orchestrateur n'a
-jamais piloté les vrais agents** (la chaîne est prouvée agent par agent, le câblage avec des
-agents simulés) ; et **on mesure que l'application marche, pas qu'elle couvre la spécification**.
+Deux réserves, écrites sans les atténuer : **tout est mesuré LLM coupé** ; et **l'Orchestrateur
+n'a jamais piloté les vrais agents** (la chaîne est prouvée agent par agent, le câblage avec des
+agents simulés). La troisième — « on mesure que l'application marche, pas qu'elle couvre la
+spécification » — est levée depuis le 6 décembre.
 
 Les chiffres à jour sont dans `REVUE-AGENTS.md`, régénérés par les bancs eux-mêmes — ils ne
 peuvent pas dériver.

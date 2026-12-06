@@ -189,16 +189,21 @@ function mesurer(texte, norm) {
         + 'une obligation ou un délai, et aucune règle métier n\'a été lue' });
   }
 
-  // 4. Ni acteur, NI règle, dans un document long.
-  //    C'est le signal qui sépare le mieux. Sur les onze cahiers des charges du
-  //    banc, les neuf qui se lisent bien rendent 3 à 5 acteurs et 23 à 45
-  //    règles ; les deux qui se lisent mal rendent zéro et zéro. Exiger que les
-  //    DEUX soient nuls le rend conservateur : une spécification courte, sans
-  //    rôle et sans contrainte chiffrée, ne le déclenche pas.
-  if (dit.taille > 8000 && lu.acteurs.length === 0 && lu.regles === 0) {
-    ecarts.push({ signal: 'ni_acteur_ni_regle', gravite: 'bloquant',
-      detail: 'document de ' + dit.taille + ' caractères lu sans aucun acteur NI aucune règle métier — '
-        + 'une lecture à ce point vide n\'est pas un résultat plausible' });
+  // 4. Aucun acteur, ou aucune règle, dans un document long.
+  //    Deux signaux SÉPARÉS, et c'est délibéré. Groupés en « ni l'un ni
+  //    l'autre », ils se seraient tus dès qu'on corrige la moitié du problème,
+  //    en laissant l'autre moitié invisible — une mesure qui s'éteint quand on
+  //    la satisfait à moitié ne mesure plus rien.
+  //    Sur les onze cahiers des charges du banc, les neuf qui se lisent bien
+  //    rendent 3 à 5 acteurs ET 23 à 45 règles : aucun zéro nulle part. Le
+  //    seuil de taille garde une spécification courte hors de portée.
+  if (dit.taille > 8000 && lu.acteurs.length === 0) {
+    ecarts.push({ signal: 'aucun_acteur_lu', gravite: 'bloquant',
+      detail: 'document de ' + dit.taille + ' caractères lu sans aucun acteur' });
+  }
+  if (dit.taille > 8000 && lu.regles === 0) {
+    ecarts.push({ signal: 'aucune_regle_lue', gravite: 'bloquant',
+      detail: 'document de ' + dit.taille + ' caractères lu sans aucune règle métier' });
   }
 
   // 5. Signal d'alerte, non bloquant : la lecture structurée n'a pas pris sur
