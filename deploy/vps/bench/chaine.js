@@ -32,6 +32,7 @@ const net = require('net');
 const http = require('http');
 const path = require('path');
 const n8n = require('./n8nrun');
+const couverture = require('./couverture');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const SERVICE = path.join(ROOT, 'deploy-service');
@@ -214,6 +215,32 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
   if (res.length) info((norm.business_rules || []).length + ' règle(s) métier, '
     + ((norm.actors_found || norm.actors || []).length) + ' acteur(s) lus dans le document');
   if (!res.length) { fiche.arret = 'normalisation sans ressource'; rapport.push(fiche); return; }
+
+  // ── 1 bis. COUVERTURE DE LECTURE ────────────────────────────────────────
+  // Le seul contrôle de lecture était « au moins deux ressources ». Le
+  // 6 décembre, deux cahiers des charges professionnels ont traversé toute la
+  // chaîne — 29 vérifications, 0 échec, « prouvé par exécution » — avec zéro
+  // acteur, zéro règle, et des ressources tirées de la section « consignes par
+  // agent » du document ou de puces d'écran. Une application couvrant un quart
+  // du document passait au vert.
+  // On compare donc ce que le document DÉCLARE à ce qui en a été LU, et une
+  // lecture manifestement vide fait échouer la chaîne ici, avant de générer
+  // quoi que ce soit.
+  const couv = couverture.mesurer(texte, norm);
+  fiche.couverture = { entites_declarees: couv.document.entites.length,
+    acteurs_declares: couv.document.acteurs.length, phrases_de_regle: couv.document.phrases_de_regle,
+    ressources_lues: couv.lecture.ressources.length, acteurs_lus: couv.lecture.acteurs.length,
+    regles_lues: couv.lecture.regles, couverture_entites: couv.couverture_entites,
+    ecarts: couv.ecarts.map(function (e) { return e.signal; }) };
+  const bloquants = couv.ecarts.filter(function (e) { return e.gravite === 'bloquant'; });
+  check(bloquants.length === 0, nom + ' — la lecture couvre ce que le document déclare',
+    bloquants.length
+      ? bloquants.map(function (e) { return '[' + e.signal + '] ' + e.detail; }).join('\n         ')
+      : (couv.lecture.ressources.length + ' ressource(s), ' + couv.lecture.acteurs.length + ' acteur(s), '
+        + couv.lecture.regles + ' règle(s) lues'
+        + (couv.couverture_entites != null ? ' — ' + couv.couverture_entites + ' % des entités déclarées' : '')));
+  couv.ecarts.filter(function (e) { return e.gravite === 'avertissement'; })
+    .forEach(function (e) { info('avertissement : ' + e.detail); });
 
   // ── 2. Architecture ──────────────────────────────────────────────────────
   const ra = await n8n.run(charger('architect'),
@@ -625,12 +652,20 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
   }
 
   // ── Tableau de bord ───────────────────────────────────────────────────────
-  console.log('\n' + '═'.repeat(118));
-  console.log('Cahier des charges'.padEnd(26) + 'Res'.padEnd(5) + 'Idx'.padEnd(5) + 'Uniq'.padEnd(6)
+  console.log('\n' + '═'.repeat(138));
+  // La colonne « Lecture » d'abord : une application qui tourne mais ne couvre
+  // pas son document n'est pas un succès, et le tableau ne doit pas laisser
+  // croire le contraire en affichant « Prouvé par exécution » tout seul.
+  console.log('Cahier des charges'.padEnd(26) + 'Lecture'.padEnd(20) + 'Res'.padEnd(5) + 'Idx'.padEnd(5) + 'Uniq'.padEnd(6)
     + 'Tests'.padEnd(7) + 'KO'.padEnd(4) + 'Req'.padEnd(6) + 'Constats'.padEnd(10) + 'Verdict');
-  console.log('─'.repeat(118));
+  console.log('─'.repeat(138));
   rapport.forEach(function (r) {
+    const c = r.couverture || {};
+    const lect = (c.ecarts || []).some(function (e) { return e === 'acteurs_non_lus' || e === 'entites_declarees_non_lues' || e === 'ni_acteur_ni_regle'; })
+      ? 'INSUFFISANTE'
+      : ((c.acteurs_lus != null) ? (c.acteurs_lus + ' act. ' + c.regles_lues + ' règles') : '-');
     console.log(String(r.cdc).slice(0, 25).padEnd(26)
+      + lect.padEnd(20)
       + String(r.ressources == null ? '-' : r.ressources).padEnd(5)
       + String(r.index == null ? '-' : r.index).padEnd(5)
       + String(r.unicite == null ? '-' : r.unicite).padEnd(6)
@@ -641,7 +676,7 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
       + String(r.verdict || r.arret || '—'));
   });
   const ko = checks.filter(function (c) { return !c.ok; });
-  console.log('─'.repeat(118));
+  console.log('─'.repeat(138));
   console.log(checks.length + ' vérifications, ' + ko.length + ' en échec');
   if (ko.length) {
     console.log('');
