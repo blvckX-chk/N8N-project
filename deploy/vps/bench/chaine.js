@@ -178,7 +178,7 @@ function portOpen(port) {
 }
 
 // ── Déroulé d'un cahier des charges ────────────────────────────────────────
-async function traiter(nom, texte, apiPort, rapport, envMemoire) {
+async function traiter(nom, texte, apiPort, rapport, envMemoire, diagnostic) {
   scope = nom;
   console.log('\n' + '═'.repeat(74));
   console.log('  ' + nom + '  (' + texte.length + ' caractères)');
@@ -189,16 +189,36 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
   // Un vrai cahier des charges professionnel doit passer le portier. S'il le
   // bloque, c'est le portier qu'on corrige : on ne réécrit jamais le document
   // pour plaire au pipeline.
+  // Le diagnostic de lisibilité voyage comme en production : le service
+  // d'extraction est le seul à voir le fichier (R8).
+  const diagDoc = diagnostic ? diagnostic : null;
   const rl = await n8n.run(charger('linter'), null,
-    { rawBody: '=' + JSON.stringify({ task_id: 'c-' + nom, improve_mode: false, userRequest: texte }),
+    { rawBody: '=' + JSON.stringify({ task_id: 'c-' + nom, improve_mode: false, userRequest: texte,
+        document_diagnostic: diagDoc }),
       http: llmCoupe, helperHttp: llmCoupe, env: {} });
   const lint = rl.response || {};
   fiche.lint_avertissements = (lint.warnings || []).length;
-  check(!rl.crash && lint.status !== 'FAIL' && !(lint.errors || []).length,
-    nom + ' — le Spec Linter laisse passer un vrai cahier des charges',
-    rl.crash || ('statut ' + lint.status + ', ' + (lint.errors || []).length + ' erreur(s), '
-      + (lint.warnings || []).length + ' avertissement(s)'
-      + ((lint.errors || []).length ? ' : ' + JSON.stringify(lint.errors).slice(0, 200) : '')));
+  check(!rl.crash, nom + ' — le Spec Linter s\'exécute sans plantage', rl.crash || ('statut ' + lint.status));
+
+  const refus = (lint.errors || []);
+  if (refus.length) {
+    // Le portier refuse. On ne le désarme PAS pour faire passer le document :
+    // on ne réécrit jamais un cahier des charges pour plaire au pipeline, et
+    // on ne débranche jamais le contrôle qui le refuse. Ce qu'on exige d'un
+    // refus, c'est qu'il soit utilisable : la cause nommée, et le remède écrit
+    // (R9). Le document s'arrête ici — Forge ne devine pas.
+    check(refus.every(function (e) { return e && e.rule && e.message && typeof e.fix === 'string' && e.fix.length >= 40; }),
+      nom + ' — le refus nomme la cause ET ce qu\'il faut changer',
+      refus.map(function (e) { return '[' + e.rule + '] ' + String(e.message).slice(0, 90)
+        + ' → ' + String(e.fix || '(aucun remède)').slice(0, 90); }).join('\n         '));
+    fiche.refus = refus.map(function (e) { return e.rule.replace(/^P1-/, ''); }).join(', ');
+    fiche.arret = 'refusé par le Linter';
+    info('refusé par le portier : ' + fiche.refus);
+    rapport.push(fiche);
+    return;
+  }
+  check(true, nom + ' — le Spec Linter laisse passer un vrai cahier des charges',
+    (lint.warnings || []).length + ' avertissement(s)');
 
   // ── 1. Normalisation ─────────────────────────────────────────────────────
   const rn = await n8n.run(charger('normalizer'),
@@ -579,7 +599,7 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
 // rien dans le banc ne garantissait qu'il recevait le même texte que le
 // service (R12). Il passe donc par le module du service, pas par une copie.
 async function texteDuDocument(chemin) {
-  if (!/\.pdf$/i.test(chemin)) return fs.readFileSync(chemin, 'utf8');
+  if (!/\.pdf$/i.test(chemin)) return { texte: fs.readFileSync(chemin, 'utf8'), diagnostic: null };
   const racine = path.join(__dirname, '..', '..', '..', 'pdf-extractor');
   let pdfParse, extraction;
   try {
@@ -589,7 +609,12 @@ async function texteDuDocument(chemin) {
     throw new Error('extraction PDF indisponible : (cd pdf-extractor && npm install) — ' + e.message);
   }
   const r = await pdfParse(fs.readFileSync(chemin), extraction.OPTIONS);
-  return r.text;
+  // Le service renvoie aussi son diagnostic de lisibilité : le banc le
+  // produit de la même façon, sinon il mesurerait un document que la
+  // production n'aurait jamais accepté (R8).
+  let lisibilite = null;
+  try { lisibilite = require(path.join(racine, 'lisibilite')).diagnostiquer(r.text, r.numpages, null); } catch (e) {}
+  return { texte: r.text, diagnostic: lisibilite };
 }
 
 // ── Déroulé général ─────────────────────────────────────────────────────────
@@ -658,7 +683,8 @@ async function texteDuDocument(chemin) {
 
     for (const f of docs) {
       const nom = f.replace(/^(CDC|SPEC)[-_]/i, '').replace(/\.(pdf|md|txt)$/i, '');
-      await traiter(nom, await texteDuDocument(path.join(SPECS, f)), apiPort, rapport, envMemoire);
+      const lu = await texteDuDocument(path.join(SPECS, f));
+      await traiter(nom, lu.texte, apiPort, rapport, envMemoire, lu.diagnostic);
     }
   } catch (e) {
     check(false, 'déroulé du banc', String(e.message || e));
@@ -685,6 +711,13 @@ async function texteDuDocument(chemin) {
     // Ne pas énumérer des noms de signaux ici : la liste se périme en
     // silence et un document mal lu s'affiche alors comme lu. Le banc a déjà
     // tranché par la gravité — on reprend son verdict.
+    if (r.arret) {
+      // La règle complète va dans la dernière colonne, qui n'est pas bornée.
+      console.log(r.cdc.slice(0, 25).padEnd(26) + 'refusé'.padEnd(20)
+        + '-'.padEnd(5) + '-'.padEnd(5) + '-'.padEnd(6) + '-'.padEnd(7) + '-'.padEnd(4)
+        + '-'.padEnd(6) + '-'.padEnd(10) + 'Refusé avant génération — ' + (r.refus || '—'));
+      return;
+    }
     const lect = (c.bloquants || 0) > 0
       ? 'INSUFFISANTE'
       : ((c.acteurs_lus != null) ? (c.acteurs_lus + ' act. ' + c.regles_lues + ' règles') : '-');

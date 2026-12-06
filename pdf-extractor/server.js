@@ -22,6 +22,9 @@ const pdfParse = require('pdf-parse');
 // comme ce service, sans quoi ils mesureraient une autre entrée que la
 // production (règle R8).
 const extraction = require('./extraction');
+// Un document refusé doit dire POURQUOI et COMMENT le corriger : le diagnostic
+// de lisibilité vit à part, avec ses seuils et leur justification mesurée.
+const lisibilite = require('./lisibilite');
 const mammoth  = require('mammoth');
 
 const app  = express();
@@ -52,15 +55,24 @@ app.post('/extract', async function (req, res) {
     if (!buf) return res.json({ text: '', success: false, error: 'pdf_base64 manquant ou invalide' });
     const data = await pdfParse(buf, extraction.OPTIONS);
     const text = String(data.text || '').trim();
+    // Du texte extrait ne veut pas dire du texte exploitable : un scan donne
+    // zéro caractère, un tableau mal produit donne des cellules collées. On le
+    // mesure ici, où l'on a encore le document sous la main.
+    const diag = lisibilite.diagnostiquer(text, data.numpages, null);
     return res.json({
       text: text,
-      success: text.length > 0,
+      // Un document illisible n'est pas un succès (R5) : le dire ici évite que
+      // le Linter accuse ensuite le contenu d'être « trop court ».
+      success: text.length > 0 && diag.verdict === 'lisible',
       num_pages: data.numpages || null,
-      filename: b.filename || null
+      filename: b.filename || null,
+      lisibilite: diag,
+      error: diag.verdict === 'lisible' ? undefined : diag.message
     });
   } catch (e) {
     console.error('[POST /extract]', e.message);
-    return res.json({ text: '', success: false, error: 'Extraction PDF échouée : ' + e.message });
+    const diag = lisibilite.diagnostiquer('', null, e.message);
+    return res.json({ text: '', success: false, lisibilite: diag, error: diag.message });
   }
 });
 
@@ -72,10 +84,19 @@ app.post('/extract-docx', async function (req, res) {
     if (!buf) return res.json({ text: '', success: false, error: 'docx_base64 manquant ou invalide' });
     const result = await mammoth.extractRawText({ buffer: buf });
     const text = String(result.value || '').trim();
-    return res.json({ text: text, success: text.length > 0, filename: b.filename || null });
+    // Un DOCX n'a pas de pages à ce stade : seuls les signaux de texte jouent.
+    const diag = lisibilite.diagnostiquer(text, null, null);
+    return res.json({
+      text: text,
+      success: text.length > 0 && diag.verdict === 'lisible',
+      filename: b.filename || null,
+      lisibilite: diag,
+      error: diag.verdict === 'lisible' ? undefined : diag.message
+    });
   } catch (e) {
     console.error('[POST /extract-docx]', e.message);
-    return res.json({ text: '', success: false, error: 'Extraction DOCX échouée : ' + e.message });
+    const diag = lisibilite.diagnostiquer('', null, e.message);
+    return res.json({ text: '', success: false, lisibilite: diag, error: diag.message });
   }
 });
 

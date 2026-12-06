@@ -19,6 +19,23 @@ const backendFiles = files.filter(f => !f.path.startsWith('frontend/'));
 const code = files.map(f => '// FILE: ' + f.path + '\n' + f.content).join('\n\n');
 const SPEC = 'DiaspoKoli — plateforme de transport de colis entre la diaspora et le Bénin.\nEntités :\n- Trajets : ville de départ, ville d’arrivée, date du vol, kilos disponibles, prix par kilo (FCFA)\n- Réservations : trajet, description du colis, poids estimé, statut\n- Transactions : réservation, montant, statut escrow\nRègles : le poids estimé ne peut pas dépasser 30 kg. Les paiements sont libérés 48h après la confirmation de livraison.\nRôles : voyageur, expéditeur, administrateur.';
 const T = 'TASK-BENCH';
+// Un document dont les cellules de tableau se touchent : c'est ce que donnait
+// l'extraction avant le 6 décembre 2026, et ce que donne encore un PDF dont
+// les tableaux sont bricolés en zones de texte.
+const SPEC_COLLE = 'SPEC PickUpNiveauValeur Fib.Type de livraisonCommission PickUpFrais client (FCFA)'
+  + 'Tier 11Livraison express < 1 km5%200Tier 22Livraison standard 1-3 km8%350'
+  + 'Tier 33Livraison personnalisee 3-8 km13%550Palier4Course zem urbaine21%800'
+  + 'Segment1Zemidjan moto-taxiLivreur et chauffeur2Benin TaxiTaxi urbainChauffeur VTC'
+  + 'Gamification34Champion Coursier55Priorite absolue89Kit materiel offert';
+// Un cahier des charges long, plein de regles et d'acteurs, qui ne declare
+// aucune donnee : il decrit des ecrans. Forge doit le reclamer, pas deviner.
+const SPEC_SANS_MODELE = 'Application de livraison pour le marche beninois.\n'
+  + 'Ecrans prevus : authentification, portefeuille, tableau de bord, historique, parametres.\n'
+  + 'Les utilisateurs sont : le client, le livreur, l administrateur et le partenaire.\n'
+  + 'La commission de la plateforme est de 5 % sur une livraison express et de 8 % en standard.\n'
+  + 'Le paiement doit etre libere au plus tard 48 heures apres la livraison.\n'
+  + 'Un livreur ne peut pas accepter plus de trois courses simultanement.\n'
+  + 'L interface doit etre disponible en francais et en anglais, et fonctionner hors ligne.';
 // Fuite factice assemblée à l'exécution (aucune vraie clé, et rien que les scanners de dépôt confondent)
 const FAKE_LEAK = 'const k = "' + ['sk', 'live', '51Hc8fJ2eZvKYlo2C0aBcDeFgHiJkLmNoP'].join('_') + '";\nconst aws="' + 'AKIA' + 'IOSFODNN7EXAMPLE";';
 const S = o => JSON.stringify(o), SE = o => '=' + JSON.stringify(o);   // formats réellement envoyés par l'Orchestrateur
@@ -42,7 +59,23 @@ function httpMock(mode) {
 }
 const helperHttp = async (o) => { if (/mistral\.ai/.test(o.url)) throw new Error('401'); if (/forge-memory/.test(o.url)) return /search/.test(o.url) ? { count: 0, results: [] } : { id: 1, dim: 512 }; return {}; };
 const AGENTS = {
-  'Spec Linter': ['Agent_Spec_Linter_V1.0.json', { ok: SE({ task_id: T, improve_mode: false, userRequest: SPEC }), pauvre: SE({ task_id: T, userRequest: 'fais une app' }) }],
+  // Le portier est éprouvé sur ce qu'il doit laisser passer ET sur les quatre
+  // façons de lui soumettre un document inexploitable. Chaque refus doit
+  // nommer la cause et ce qu'il faut changer — c'est vérifié plus bas.
+  'Spec Linter': ['Agent_Spec_Linter_V1.0.json', {
+    ok: SE({ task_id: T, improve_mode: false, userRequest: SPEC }),
+    pauvre: SE({ task_id: T, userRequest: 'fais une app' }),
+    // Document illisible : le diagnostic vient du service d'extraction.
+    scanne: SE({ task_id: T, userRequest: '', document_diagnostic: {
+      verdict: 'illisible',
+      signaux: [{ signal: 'aucune_couche_texte', gravite: 'bloquant',
+        detail: 'Le document compte 9 page(s) mais ne contient aucun texte sélectionnable.' }],
+      recommandations: ['Exportez le PDF depuis son document source.', 'Sinon, passez-le par une reconnaissance de caractères (OCR).'] } }),
+    // Texte collé : cellules de tableau fondues, sans diagnostic transmis.
+    colle: SE({ task_id: T, userRequest: SPEC_COLLE }),
+    // Long, riche, et sans aucune donnée déclarée : Forge devinerait.
+    sans_modele: SE({ task_id: T, userRequest: SPEC_SANS_MODELE })
+  }],
   'Spec Normalizer': ['Agent_Spec_Normalizer_V1.12.json', { ok: S({ task_id: T, userRequest: SPEC, language: 'javascript', framework: 'express' }) }, NORM],
   'Architect': ['Agent_Architect_V5.6.json', { ok: S({ task_id: T, userRequest: SPEC, structured_context: S(NORM), project_name: 'DiaspoKoli' }) }, ARCH_LLM],
   'Code Review': ['Agent_Code_Review_V5.0.json', { ok: S({ task_id: T, language: 'javascript', code, files }) }],

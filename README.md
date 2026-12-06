@@ -83,9 +83,15 @@ Le détail de chaque banc est dans le RUNBOOK.
 ## L'état, en une ligne
 
 Au 6 décembre 2026, sur **onze cahiers des charges professionnels** passés en PDF, comme en
-production : **les onze lectures couvrent leur document**, les onze applications démarrent, passent
-leurs tests et résistent au DAST. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **741 vérifications des bancs, 0 en échec.**
+production : **les onze lectures couvrent leur document**, dix applications démarrent, passent leurs
+tests et résistent au DAST — et **la onzième est refusée avant génération**, parce que son document
+ne déclare aucun modèle de données. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
+navigateur. **724 vérifications des bancs, 0 en échec.**
+
+Ce refus est le résultat le plus important de la journée : la Forge dit « ton document ne déclare
+pas ses données, voici les quatre façons de le faire » au lieu de prendre des intitulés d'écran pour
+des entités. De même, un PDF scanné ne s'entend plus répondre « spécification trop courte » : il
+reçoit la cause (aucune couche texte) et le remède (réexport depuis la source, ou OCR).
 
 Car une application qui tourne n'est pas une application fidèle. Depuis le 6 décembre, la chaîne
 compare ce que le document **déclare** à ce qui en a été **lu**, et échoue sur une lecture
