@@ -113,7 +113,10 @@ if (orch) {
   bloc += '| Orchestrateur — constats connus non résolus | ' + orch.constats_connus_ouverts + ' |\n';
 }
 if (chaine) {
-  bloc += '| Chaîne complète — cahiers des charges réels | ' + chaine.documents + ' |\n';
+  const docs = chaine.documents || [];
+  const lus = docs.filter(function (d) { return !((d.couverture || {}).bloquants > 0); }).length;
+  bloc += '| Chaîne complète — cahiers des charges réels | ' + docs.length + ' |\n';
+  bloc += '| Chaîne complète — lectures qui couvrent leur document | ' + lus + ' / ' + docs.length + ' |\n';
   bloc += '| Chaîne complète — vérifications | ' + (chaine.verifications || []).length + ' |\n';
   bloc += '| Chaîne complète — en échec | ' + chaine.en_echec + ' |\n';
 }

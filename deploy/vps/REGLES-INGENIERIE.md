@@ -53,9 +53,9 @@ octets réellement envoyés. **Non négociables pour tout nœud futur.**
 
 ---
 
-## 3. Les règles de preuve (R8 à R11)
+## 3. Les règles de preuve (R8 à R12)
 
-Établies les 4 et 5 décembre 2026, en rendant les agents réellement fonctionnels.
+Établies du 4 au 6 décembre 2026, en rendant les agents réellement fonctionnels.
 
 | # | Règle | D'où elle vient |
 |---|---|---|
@@ -63,6 +63,7 @@ octets réellement envoyés. **Non négociables pour tout nœud futur.**
 | **R9** | **Ce qu'un générateur impose, il le déclare.** Une contrainte appliquée d'un côté et ignorée de l'autre est un défaut, même si chaque côté est correct isolément | Le serveur validait `type_piece ∈ cni / passeport / carte_consulaire` ; l'interface offrait un champ libre. L'utilisateur recevait un 400 pour une valeur que rien à l'écran n'interdisait |
 | **R10** | **Un artefact livré doit être éprouvé dans les conditions de son usage.** Un fichier valide n'est pas un fichier qui marche | La page de connexion était syntaxiquement parfaite et le serveur démarrait. Seul un navigateur applique une politique de sécurité du contenu — et elle refusait tout le script de la page |
 | **R11** | **Une déduction se dit.** Ce que le générateur a choisi faute d'information est nommé dans sa sortie | `routes_by_convention`, `shared_reason`, `proof_level`, `unmeasured`, `inconclusive`. Sans cela, un contrôle dynamique ne distingue pas un choix d'architecture d'une faille |
+| **R12** | **Un défaut qui franchit tous les bancs est en amont de tous les bancs.** Quand chaque étape se dit correcte et que le résultat est faux, le fautif est dans ce que toutes les étapes reçoivent en commun — et le banc doit recevoir son entrée par le même chemin que la production | Deux cahiers des charges professionnels traversaient les 320 vérifications avec zéro acteur et zéro règle. Aucun agent n'était en cause : `pdf-parse` collait les cellules des tableaux faute de séparateur, et les onze lecteurs lisaient fidèlement un texte déjà détruit. La correction tient en un module d'extraction partagé par le service et les bancs |
 
 ---
 
@@ -99,7 +100,7 @@ méthode, en quatre contrôles :
 
 ---
 
-## 6. Avant tout import : les six bancs
+## 6. Avant tout import : les sept bancs
 
 | Banc | Ce qu'il prouve | Niveau de preuve |
 |---|---|---|

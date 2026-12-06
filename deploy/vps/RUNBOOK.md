@@ -314,6 +314,7 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 | Agent | Version | Date | Changement |
 |---|---|---|---|
 | Spec Normalizer | 1.28 | 2026-12-06 | **Le lecteur de structure jetait ce qu'il avait trouvé.** Deux gardes `return null` — moins de deux tableaux de champs — annulaient TOUTE la lecture : les acteurs et les exigences déjà rassemblés partaient avec. Or un document peut parfaitement déclarer ses rôles et ses règles sans porter un seul tableau de champs. Le lecteur RAPPORTE désormais ce qu'il a trouvé, et l'appelant conditionne les seules **ressources** — une ressource sans champ déclaré produirait une table vide, ce qui serait pire. Nouveau mode de lecture déclaré : `structure_partielle` (acteurs et règles lus, ressources déduites par mots-clés), et `structured_document` ne vaut plus vrai que si les ressources viennent vraiment de la structure. Ajout : un acteur annoncé par une **bannière en capitales** (« LE VOYAGEUR », « ADMIN ») est lu, y compris quand l'extraction PDF laisse devant un reste d'emoji (« nn ADMIN »). Et l'expression qui lit une ligne de tableau d'acteurs ne travaille plus que dans un vrai tableau, reconnu à son en-tête : appliquée à une liste à puces elle fabriquait de faux rôles (« Validation » depuis « • Validation KYC des voyageurs »). Mesuré sur DiaspoKoli : 0 acteur avant, les 3 exacts après (voyageur, expéditeur, admin) ; les neuf cahiers des charges financiers inchangés |
+| Extraction PDF + Normalizer + 3 bancs | extraction.js (nouveau) / Normalizer 1.29 | 2026-12-06 | **Deux cahiers des charges traversaient les 320 vérifications en étant lus presque à vide** — zéro acteur, zéro règle, des « ressources » tirées de puces d'écran — et la chaîne concluait « prouvé par exécution ». La cause n'était dans aucun agent : `pdf-parse` concatène les fragments d'une même ligne **sans séparateur**, ce qui colle les cellules des tableaux (`Tier 11Livraison express < 1 km5%200`) ; les vingt-deux agents lisaient fidèlement un texte déjà détruit. Mesure sur les onze documents : 11 400 écarts horizontaux sous 0,5 pt (continuation d'un mot) et 1 050 au-dessus de 15 pt (frontière de colonne), 45 entre les deux — deux populations nettes. Nouveau module **`pdf-extractor/extraction.js`** : tabulation au-delà de 15 points, espace entre 2 et 15, rien en deçà. Le service l'utilise, **et le banc de chaîne aussi : il extrait désormais les PDF lui-même** au lieu de recevoir un texte extrait à la main (R8, R12). Dans le Normalizer : le lecteur structuré jetait acteurs ET règles dès qu'il voyait moins de deux ressources (tout ou rien) — seules les ressources restent conditionnées ; lecture d'un bandeau d'acteurs en capitales ; moisson de règles en prose quand le document n'a aucune exigence numérotée. Trois défauts de bancs corrigés au passage : `bench.js` jetait une trace de pile au lieu de dire quel dossier il attend, `revue.js` écrivait « [object Object] » à la place des documents, et le tableau de bord citait un nom de signal périmé — une lecture vide s'y serait affichée comme lue. **Résultat : les onze documents se lisent, 741 vérifications, 0 en échec** |
 | Panel + 5 agents | 7.4 / Normalizer 1.27, Architect 5.19, QA 5.17, Frontend 6.38, Documentation 5.13 | 2026-12-05 | **Sélecteur de moteur de langage.** Les neuf nœuds d'appel de modèle pointaient vers Tchavi **en dur**, avec un unique secours Groq ; changer de moteur exigeait de réécrire les workflows puis de les réimporter, et **personne ne savait quel moteur avait réellement répondu** — un agent dégradé et un agent servi par le secours gratuit rendaient la même sortie. Les neuf nœuds s'adressent désormais à une passerelle interne du panel (port 3001, jamais publié) qui essaie les moteurs dans l'ordre choisi à l'écran, bascule sur quota atteint, crédits épuisés, clé refusée, panne ou silence, et consigne qui a servi quel agent. Six moteurs au registre (Tchavi, Groq, Cerebras, Mistral, OpenRouter, emplacement libre) ; **un moteur sans clé n'est jamais appelé**. Un agent nomme un PROFIL (`code`, `rapide`, `doc`), jamais un modèle : un fournisseur qui renomme ses modèles ne casse rien. **Aucune clé ne traverse plus un workflow.** Banc dédié `bench/llm.js` : 18 vérifications contre de faux fournisseurs qui rendent les vrais codes (429, 500, silence, 400) — ordre respecté, bascule, échec honnête quand tous tombent, et **aucun relais ouvert** : ni URL, ni clé, ni en-tête de l'appelant ne traversent. `switch-llm.sh` supprimé |
 | ZIP Analyzer | 2.7 | 2026-12-05 | **Il ne savait pas lire une archive compressée, et ne le disait pas.** La décompression DEFLATE passait par `require('zlib')` — or un nœud Code n8n n'a pas accès aux modules natifs (politique par défaut). Sur une archive produite par n'importe quel outil normal, l'agent lisait **1 entrée sur 22** et annonçait pourtant `extraction_ok: true`. En production le défaut dormait : le panel écrit ses ZIP **non compressés** (méthode 0). Mais le mode amélioration invite l'utilisateur à renvoyer son ZIP, et là l'état existant revenait presque vide — l'un des mécanismes du piège connu « une v1.0 vide se propage à ses v1.0.x ». Corrigé par un **décompresseur DEFLATE en JavaScript pur** (RFC 1951, blocs stockés, Huffman fixe et dynamique), éprouvé contre zlib sur 24 cas (tailles et niveaux variés, données aléatoires comprises) ; `require('zlib')` reste tenté en premier. L'agent **déclare** désormais `entries_seen`, `entries_unread` et passe `extraction_ok` à faux dès qu'une entrée lui échappe. Second défaut du même agent : la détection des magasins cherchait `app.post('membres'` alors que le code écrit `app.post('/membres'` — **la barre oblique manquait**, donc `existing_stores` était TOUJOURS vide. L'agent lit maintenant `APP_META`, le registre que l'application déclare pour cela, et ne retombe sur l'expression régulière (corrigée) que pour une application qui n'en porterait pas |
 | Knowledge Memory | 2.3 | 2026-12-05 | **La boucle de mémoire était rompue à sa sortie.** La lecture trouvait bien les entrées (« 1 entrée pertinente »), mais la mise en forme ne retenait que `summary` : les entrées, leur score et le vectoriseur employé étaient jetés. L'Architecte, qui demande trois spécifications voisines pour s'en inspirer, ne recevait donc **jamais rien**. La réponse porte désormais `entries`, `count`, `stored`, `embedder` et `degraded` — ce dernier pour qu'un repli silencieux ne passe plus pour un succès (R5). Mesuré : 3 entrées rendues, similarité 1.000, vectoriseur `local-hash-512` déclaré |
@@ -386,7 +387,7 @@ changement fonctionnel** de l'agent, pour retracer quelle build a produit une so
 | Normalizer / Architect / QA / Documentation | 1.21 / 5.12 / 5.13 / 5.9 | 2026-11-16 | Nœud « Fallback Payload » avant le retry Groq (corps non vide, `max_tokens` borné par `FALLBACK_LLM_MAX_TOKENS`, 8000 par défaut) |
 | Orchestrateur | 6.19 | 2026-11-15 | Les appels d'agents envoient l'objet complet du nœud « Build X Payload » ; ré-injection des invariants en improve si app existante vide |
 
-### Les six bancs (à lancer avant tout import de workflow)
+### Les sept bancs (à lancer avant tout import de workflow)
 
 ```bash
 # 1. Les agents, exécutés tels qu'ils seront importés dans n8n
@@ -395,19 +396,43 @@ node deploy/vps/bench/bench.js /chemin/vers/une-app-generee     # -> report.json
 node deploy/vps/bench/apps.js                                   # -> apps-report.json
 # 3. Le socle d'épreuve : instances réelles, tests réels, démontage garanti
 node deploy/vps/bench/socle.js                                  # -> socle-report.json
-# 4. L'Orchestrateur de bout en bout (100 nœuds, agents simulés, 5 scénarios)
+# 4. L'Orchestrateur de bout en bout (102 nœuds, agents simulés, 5 scénarios)
 node deploy/vps/bench/orchestrateur.js                          # -> orchestrateur-report.json
 # 5. L'interface générée, OUVERTE DANS UN VRAI NAVIGATEUR (Chromium)
 node deploy/vps/bench/front.js                                  # -> front-report.json
 # 6. La chaîne complète sur de vrais cahiers des charges (hors dépôt)
 FORGE_SPECS_DIR=/chemin/vers/les/specs \
   node deploy/vps/bench/chaine.js                               # -> chaine-report.json
+#    Le dossier contient les documents nommés CDC-*.pdf (ou .md / .txt) :
+#    le banc EXTRAIT LUI-MÊME les PDF, par le module du service
+#    (pdf-extractor/extraction.js), donc par le chemin de la production.
 #    (la chaîne sollicite 21 des 22 workflows : le Spec Linter sur le document,
 #     puis Normalizer, Architect, Backend, Frontend, les onze agents d'analyse
 #     sur le code réellement généré, l'observation, le DAST et le Go/No-Go.
 #     Elle démarre aussi le service de mémoire : (cd memory-service && npm install))
-# 7. Réécrire la section mesurée de REVUE-AGENTS.md depuis les sept rapports
+# 7. La passerelle de modèles (faux fournisseurs, vrais codes HTTP)
+node deploy/vps/bench/llm.js                                    # -> llm-report.json
+# 8. Réécrire la section mesurée de REVUE-AGENTS.md depuis les sept rapports
 node deploy/vps/bench/revue.js        # sort en erreur s'il reste un échec
+```
+
+Au 6 décembre 2026, les sept bancs totalisent **741 vérifications, 0 en échec**, LLM coupé.
+
+**Le corpus d'épreuve est dans le Drive**, dossier « CDC — Forge IA » : onze cahiers des charges
+professionnels. Pour le reconstituer, exporter chaque document en **PDF** sous le nom
+`CDC-<Nom>.pdf` dans un dossier hors du dépôt, et pointer `FORGE_SPECS_DIR` dessus. Ne jamais
+les committer : ce sont les documents d'épreuve, et le dépôt ne doit pas les contenir.
+
+**L'extraction PDF est partagée, et ce n'est pas un détail.** `pdf-extractor/extraction.js` est
+le seul endroit où le texte d'un PDF est assemblé : le service l'utilise, et les bancs doivent
+l'utiliser aussi. Un banc qui extrait autrement mesure un autre document que la production
+(R8), et c'est exactement ce qui a laissé deux cahiers des charges traverser toute la chaîne en
+étant lus presque à vide (R12). Après toute modification de ce module, **reconstruire le
+service** :
+
+```bash
+docker compose -f docker-compose.vps.yml build pdf-extractor
+docker compose -f docker-compose.vps.yml up -d pdf-extractor
 ```
 
 Le banc du Frontend ne simule pas le navigateur : il lance Chromium, s'inscrit par le

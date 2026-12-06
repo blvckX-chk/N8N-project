@@ -18,6 +18,10 @@
 // ============================================================================
 const express  = require('express');
 const pdfParse = require('pdf-parse');
+// L'assemblage du texte vit à part : les bancs doivent extraire EXACTEMENT
+// comme ce service, sans quoi ils mesureraient une autre entrée que la
+// production (règle R8).
+const extraction = require('./extraction');
 const mammoth  = require('mammoth');
 
 const app  = express();
@@ -46,7 +50,7 @@ app.post('/extract', async function (req, res) {
     const b = req.body || {};
     const buf = decodeBase64(b.pdf_base64);
     if (!buf) return res.json({ text: '', success: false, error: 'pdf_base64 manquant ou invalide' });
-    const data = await pdfParse(buf);
+    const data = await pdfParse(buf, extraction.OPTIONS);
     const text = String(data.text || '').trim();
     return res.json({
       text: text,

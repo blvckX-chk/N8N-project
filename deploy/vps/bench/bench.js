@@ -6,6 +6,14 @@
 const fs = require('fs'), path = require('path'); const { run } = require('./n8nrun');
 const W = path.join(__dirname, '..', 'workflows') + path.sep;
 const APP = process.argv[2];
+// Un banc qui plante sur une trace de pile au lieu de dire ce qu'il attend
+// fait perdre du temps à chaque fois. Il dit ce qu'il lui manque.
+if (!APP || !fs.existsSync(APP) || !fs.statSync(APP).isDirectory()) {
+  console.error('Banc des agents — il manque le dossier d\'une application générée décompressée.');
+  console.error('  node deploy/vps/bench/bench.js <dossier app> [nom d\'agent]');
+  console.error('  Pour en produire : node deploy/vps/bench/apps.js  (écrit dans /tmp/forge-bench-apps)');
+  process.exit(2);
+}
 const files = []; (function walk(d) { fs.readdirSync(d).forEach(f => { const p = path.join(d, f); if (f === 'node_modules' || /\.(db|jar|log|db-wal|db-shm)$/.test(f)) return; if (fs.statSync(p).isDirectory()) walk(p); else files.push({ path: path.relative(APP, p), content: fs.readFileSync(p, 'utf8') }); }); })(APP);
 const backendFiles = files.filter(f => !f.path.startsWith('frontend/'));
 const code = files.map(f => '// FILE: ' + f.path + '\n' + f.content).join('\n\n');

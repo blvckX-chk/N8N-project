@@ -46,10 +46,10 @@ le matériau de rédaction vivent dans le Drive (document « ARCHIVE — Forge I
 
 ```
 deploy/vps/workflows/     22 workflows n8n — les agents et l'Orchestrateur
-deploy/vps/bench/         les six bancs d'épreuve + leurs cas (cases/*.json)
+deploy/vps/bench/         les sept bancs d'épreuve + leurs cas (cases/*.json)
 deploy-service/           service de déploiement + socle d'épreuve (trial.js)
 memory-service/           mémoire vectorielle (RAG)
-pdf-extractor/            extraction PDF / DOCX / image, isolée de n8n
+pdf-extractor/            extraction PDF / DOCX / image, isolée de n8n (extraction.js : partagé avec les bancs)
 frontend-forge-ia/        le panel
 docker-compose.vps.yml    les six conteneurs — le SEUL compose de production
 ```
@@ -83,15 +83,17 @@ Le détail de chaque banc est dans le RUNBOOK.
 ## L'état, en une ligne
 
 Au 6 décembre 2026, sur **onze cahiers des charges professionnels** passés en PDF, comme en
-production : **9 lectures sur 11 couvrent leur document**, les 11 applications démarrent, passent
+production : **les onze lectures couvrent leur document**, les onze applications démarrent, passent
 leurs tests et résistent au DAST. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. 634 vérifications des bancs, **2 en échec** — et ces deux échecs sont le résultat
-attendu : deux documents que Forge lit encore mal, et que la chaîne refuse désormais de laisser
-passer en silence.
+navigateur. **741 vérifications des bancs, 0 en échec.**
 
 Car une application qui tourne n'est pas une application fidèle. Depuis le 6 décembre, la chaîne
 compare ce que le document **déclare** à ce qui en a été **lu**, et échoue sur une lecture
-manifestement vide. C'est la mesure qui manquait le plus.
+manifestement vide. C'est la mesure qui manquait le plus — et elle a trouvé, le jour même, un
+défaut qui franchissait tous les autres bancs : l'extraction PDF collait les cellules des tableaux,
+si bien que deux documents arrivaient détruits chez les vingt-deux agents, qui les lisaient
+fidèlement. Corrigé dans `pdf-extractor/extraction.js`, désormais partagé par le service et les
+bancs (règle R12).
 
 **21 des 22 workflows travaillent sur du code issu de vrais documents** : la chaîne porte
 désormais le Spec Linter, les onze agents d'analyse (QA, Documentation, Code Review, SAST, SCA,
@@ -106,6 +108,12 @@ Deux réserves, écrites sans les atténuer : **tout est mesuré LLM coupé** ; 
 n'a jamais piloté les vrais agents** (la chaîne est prouvée agent par agent, le câblage avec des
 agents simulés). La troisième — « on mesure que l'application marche, pas qu'elle couvre la
 spécification » — est levée depuis le 6 décembre.
+
+Une limite subsiste, nommée plutôt que tue : sur PickUp, les « ressources » retenues viennent de
+puces d'écran (authentification, portefeuille, tableau de bord) et non d'un modèle de données, que
+ce document ne déclare nulle part. La mesure de couverture ne peut pas le reprocher au lecteur —
+elle ne compare qu'à ce qui est déclaré. C'est au Spec Linter de réclamer un modèle de données
+absent, et il ne le fait pas encore.
 
 Les chiffres à jour sont dans `REVUE-AGENTS.md`, régénérés par les bancs eux-mêmes — ils ne
 peuvent pas dériver.

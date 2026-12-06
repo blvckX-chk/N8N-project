@@ -231,7 +231,8 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
     acteurs_declares: couv.document.acteurs.length, phrases_de_regle: couv.document.phrases_de_regle,
     ressources_lues: couv.lecture.ressources.length, acteurs_lus: couv.lecture.acteurs.length,
     regles_lues: couv.lecture.regles, couverture_entites: couv.couverture_entites,
-    ecarts: couv.ecarts.map(function (e) { return e.signal; }) };
+    ecarts: couv.ecarts.map(function (e) { return e.signal; }),
+    bloquants: couv.ecarts.filter(function (e) { return e.gravite === 'bloquant'; }).length };
   const bloquants = couv.ecarts.filter(function (e) { return e.gravite === 'bloquant'; });
   check(bloquants.length === 0, nom + ' — la lecture couvre ce que le document déclare',
     bloquants.length
@@ -571,6 +572,26 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
   rapport.push(fiche);
 }
 
+// ── Le texte du document, par le chemin de la production ────────────────────
+// Un banc qui extrait autrement mesure un autre document que la production
+// (R8). Deux cahiers des charges ont traversé 320 vérifications en étant lus
+// presque à vide parce que l'extraction collait les cellules des tableaux, et
+// rien dans le banc ne garantissait qu'il recevait le même texte que le
+// service (R12). Il passe donc par le module du service, pas par une copie.
+async function texteDuDocument(chemin) {
+  if (!/\.pdf$/i.test(chemin)) return fs.readFileSync(chemin, 'utf8');
+  const racine = path.join(__dirname, '..', '..', '..', 'pdf-extractor');
+  let pdfParse, extraction;
+  try {
+    pdfParse = require(path.join(racine, 'node_modules', 'pdf-parse'));
+    extraction = require(path.join(racine, 'extraction'));
+  } catch (e) {
+    throw new Error('extraction PDF indisponible : (cd pdf-extractor && npm install) — ' + e.message);
+  }
+  const r = await pdfParse(fs.readFileSync(chemin), extraction.OPTIONS);
+  return r.text;
+}
+
 // ── Déroulé général ─────────────────────────────────────────────────────────
 (async function () {
   if (!SPECS || !fs.existsSync(SPECS)) {
@@ -583,7 +604,7 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
     process.exit(2);
   }
   const voulus = process.argv.slice(2);
-  const docs = fs.readdirSync(SPECS).filter(function (f) { return /\.(md|txt)$/.test(f) && /^CDC/i.test(f); })
+  const docs = fs.readdirSync(SPECS).filter(function (f) { return /\.(pdf|md|txt)$/i.test(f) && /^(CDC|SPEC)/i.test(f); })
     .filter(function (f) { return !voulus.length || voulus.some(function (v) { return f.toLowerCase().indexOf(v.toLowerCase()) >= 0; }); }).sort();
   if (!docs.length) { console.error('aucun cahier des charges trouvé dans ' + SPECS); process.exit(2); }
 
@@ -636,8 +657,8 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
       memUp ? 'port ' + memPort : 'non démarré — l\'agent Knowledge Memory sera en ERREUR :\n' + memLog.slice(-400));
 
     for (const f of docs) {
-      const nom = f.replace(/^CDC-/, '').replace(/\.(md|txt)$/, '');
-      await traiter(nom, fs.readFileSync(path.join(SPECS, f), 'utf8'), apiPort, rapport, envMemoire);
+      const nom = f.replace(/^(CDC|SPEC)[-_]/i, '').replace(/\.(pdf|md|txt)$/i, '');
+      await traiter(nom, await texteDuDocument(path.join(SPECS, f)), apiPort, rapport, envMemoire);
     }
   } catch (e) {
     check(false, 'déroulé du banc', String(e.message || e));
@@ -661,7 +682,10 @@ async function traiter(nom, texte, apiPort, rapport, envMemoire) {
   console.log('─'.repeat(138));
   rapport.forEach(function (r) {
     const c = r.couverture || {};
-    const lect = (c.ecarts || []).some(function (e) { return e === 'acteurs_non_lus' || e === 'entites_declarees_non_lues' || e === 'ni_acteur_ni_regle'; })
+    // Ne pas énumérer des noms de signaux ici : la liste se périme en
+    // silence et un document mal lu s'affiche alors comme lu. Le banc a déjà
+    // tranché par la gravité — on reprend son verdict.
+    const lect = (c.bloquants || 0) > 0
       ? 'INSUFFISANTE'
       : ((c.acteurs_lus != null) ? (c.acteurs_lus + ' act. ' + c.regles_lues + ' règles') : '-');
     console.log(String(r.cdc).slice(0, 25).padEnd(26)
