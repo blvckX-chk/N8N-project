@@ -27,7 +27,7 @@ jours, L ≈ plus de deux jours.
 | **D · Verdict prouvé** | Go/No-Go en deux phases, verdict à trois niveaux, `PREUVES.md` dans le livrable | 9 cahiers des charges sur 9 en « prouvé par exécution » |
 | **E · Architecte réel** | Index, unicité, cardinalités, décision de partage motivée, `openapi.json` et `architecture.md` | `bench/chaine.js` : 153 vérifications |
 | **F · Interface éprouvée** | L'application sert sa propre interface ; parcours complet dans Chromium ; documentation d'API exécutable | `bench/front.js` : 154 vérifications, cinq défauts trouvés |
-| **Chaîne complète** | Douze cahiers des charges professionnels, du document à l'application interrogée | 945 vérifications des onze bancs, 107 tests d'applications, 0 échec |
+| **Chaîne complète** | Quatorze cahiers des charges professionnels, du document à l'application interrogée | 604 vérifications des douze bancs sans le Drive (393 pour la chaîne avec ses quatorze PDF), 107 tests d'applications, 0 échec |
 
 ## 2. Reste à faire, par priorité
 

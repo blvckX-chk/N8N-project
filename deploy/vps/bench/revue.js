@@ -73,6 +73,7 @@ const sources = lire('sources-report.json');
 const cycle = lire('cycle-report.json');
 const orchReel = lire('orchestrateur-reel-report.json');
 const images = lire('images-report.json');
+const generation = lire('generation-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -128,10 +129,24 @@ if (orch) {
 if (chaine) {
   const docs = chaine.documents || [];
   const lus = docs.filter(function (d) { return !((d.couverture || {}).bloquants > 0); }).length;
-  bloc += '| Chaîne complète — cahiers des charges réels | ' + docs.length + ' |\n';
+  // Un nombre de vérifications ne veut rien dire sans son corpus : le
+  // 7 décembre, la chaîne a tourné sur 11 conversions Markdown au lieu des
+  // 14 PDF du Drive, et le total est passé de 393 à 23 sans qu'aucune ligne
+  // ne l'explique. Le chiffre porte donc désormais la nature de ses entrées.
+  const parType = docs.reduce(function (o, d) {
+    const e = String(d.fichier || d.nom || '').toLowerCase().replace(/^.*\./, '');
+    o[e] = (o[e] || 0) + 1; return o;
+  }, {});
+  bloc += '| Chaîne complète — cahiers des charges réels | ' + docs.length
+    + ' (' + (Object.keys(parType).map(function (e) { return parType[e] + ' ' + e; }).join(', ') || 'type inconnu') + ') |\n';
   bloc += '| Chaîne complète — lectures qui couvrent leur document | ' + lus + ' / ' + docs.length + ' |\n';
   bloc += '| Chaîne complète — vérifications | ' + (chaine.verifications || []).length + ' |\n';
   bloc += '| Chaîne complète — en échec | ' + chaine.en_echec + ' |\n';
+}
+if (generation) {
+  const v = generation.verifications || [];
+  bloc += '| Modes de génération — vérifications | ' + v.length + ' |\n';
+  bloc += '| Modes de génération — en échec | ' + generation.en_echec + ' |\n';
 }
 if (front) {
   // Un banc d'interface sans navigateur ne vaut rien : s'il n'a pas pu
@@ -205,11 +220,13 @@ const total = [
   sources ? (sources.verifications || []).length : 0,
   cycle ? (cycle.verifications || []).length : 0,
   orchReel ? (orchReel.verifications || []).length : 0,
-  images ? (images.verifications || []).length : 0
+  images ? (images.verifications || []).length : 0,
+  generation ? (generation.verifications || []).length : 0
 ].reduce(function (a, b) { return a + b; }, 0);
 const echecs = [apps && apps.cas_en_echec, socle && socle.en_echec, orch && orch.en_echec,
   chaine && chaine.en_echec, front && front.echecs, passerelle && passerelle.en_echec,
-  sources && sources.en_echec, cycle && cycle.en_echec, orchReel && orchReel.en_echec, images && images.en_echec]
+  sources && sources.en_echec, cycle && cycle.en_echec, orchReel && orchReel.en_echec, images && images.en_echec,
+  generation && generation.en_echec]
   .reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
 bloc += '| **Total des bancs — vérifications** | **' + total + '** |\n';
 bloc += '| **Total des bancs — en échec** | **' + echecs + '** |\n';
