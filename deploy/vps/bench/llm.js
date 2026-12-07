@@ -51,7 +51,7 @@ function faussaire(comportement) {
       let corps = null;
       try { corps = JSON.parse(b); } catch (e) {}
       recu.push({ headers: req.headers, corps: corps, url: req.url });
-      const c = comportement(corps, recu.length);
+      const c = comportement(corps, recu.length, req.url);
       if (c.silence) return;                       // ne répond jamais : éprouve le délai
       res.writeHead(c.http || 200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(c.corps !== undefined ? c.corps : {
@@ -78,6 +78,20 @@ function ecouter(f) {
   const panne = await ecouter(faussaire(function () { return { http: 500, corps: { error: 'oops' } }; }));
   const muet = await ecouter(faussaire(function () { return { silence: true }; }));
   const refus = await ecouter(faussaire(function () { return { http: 400, corps: { error: 'modèle inconnu' } }; }));
+  // Celui-ci sert la liste de ses modèles, comme un fournisseur compatible
+  // OpenAI, et refuse en 404 tout modèle absent de cette liste — c'est
+  // exactement ce qu'ont fait Groq, Cerebras et OpenRouter le 7 décembre.
+  const CATALOGUE = ['llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b'];
+  const catalogue = await ecouter(faussaire(function (corps, n, url) {
+    if (/\/models$/.test(String(url || ''))) {
+      return { http: 200, corps: { object: 'list', data: CATALOGUE.map(function (id) { return { id: id, object: 'model' }; }) } };
+    }
+    const m = String((corps || {}).model || '');
+    if (CATALOGUE.indexOf(m) < 0) {
+      return { http: 404, corps: { error: { message: 'The model `' + m + '` does not exist', code: 'model_not_found' } } };
+    }
+    return { http: 200, texte: 'contenu utile' };
+  }));
 
   // On branche les faux fournisseurs sur les emplacements du registre, par
   // les mêmes variables d'environnement que la production utilise.
@@ -263,12 +277,71 @@ function ecouter(f) {
       'l\'épreuve n\'est pas consignée au journal des appels d\'agents',
       'journal : ' + avantJournal + ' avant, ' + llm.journal(500).length + ' après');
 
+    // ── 10. Le nom du modèle vient du fournisseur, pas de ma mémoire ─────
+    // Le registre porte des noms écrits à la main ; les offres gratuites les
+    // renomment sans prévenir. `/llm/modeles` doit désigner le nom périmé,
+    // la variable à corriger, et des candidats PRIS DANS la liste du
+    // fournisseur — jamais inventés.
+    process.env.MISTRAL_URL = 'http://127.0.0.1:' + catalogue.port + '/v1/chat/completions';
+    process.env.MISTRAL_API_KEY = 'cle-de-banc-mistral';
+    process.env.MISTRAL_MODEL_CODE = 'llama-3.3-70b';          // servi
+    process.env.MISTRAL_MODEL_RAPIDE = 'llama-3.1-8b-instant'; // périmé
+    process.env.MISTRAL_MODEL_DOC = 'llama-3.3-70b';
+    const avantCat = catalogue.recu.length;
+    const mo = await llm.modeles({});
+    const mm = mo.moteurs.filter(function (x) { return x.id === 'mistral'; })[0];
+
+    check(catalogue.recu.some(function (r) { return /\/v1\/models$/.test(String(r.url || '')); }),
+      'la liste est demandée au fournisseur, sur sa route /v1/models',
+      catalogue.recu.slice(avantCat).map(function (r) { return r.url; }).join(', ') || 'aucune requête');
+    check(mm && mm.ok && mm.nombre === CATALOGUE.length,
+      'les modèles annoncés par le fournisseur sont lus',
+      mm ? (mm.nombre + ' modèle(s) : ' + (mm.servis || []).join(', ')) : 'moteur absent du rapport');
+    check(mm && mm.profils.code.connu === true && mm.profils.rapide.connu === false,
+      'un nom servi est reconnu, un nom périmé est désigné',
+      mm ? ('code=' + mm.profils.code.nom + ' (' + mm.profils.code.connu + '), rapide='
+            + mm.profils.rapide.nom + ' (' + mm.profils.rapide.connu + ')') : '—');
+    check(mm && mm.profils.rapide.variable === 'MISTRAL_MODEL_RAPIDE',
+      'la variable d\'environnement à corriger est nommée',
+      mm ? String(mm.profils.rapide.variable) : '—');
+    const cands = (mm && mm.profils.rapide.candidats || []).map(function (c) { return c.nom; });
+    check(cands.length > 0 && cands.every(function (n) { return CATALOGUE.indexOf(n) >= 0; }),
+      'les candidats proposés sortent TOUS de la liste du fournisseur',
+      'candidats : ' + (cands.join(', ') || 'aucun'));
+    check(cands[0] === 'llama3.1-8b',
+      'le candidat le mieux classé est le plus proche du nom périmé', 'premier : ' + cands[0]);
+    check(mo.a_corriger === 1,
+      'le rapport compte les moteurs portant un nom de modèle périmé',
+      'à corriger : ' + mo.a_corriger + ' sur ' + mo.repondent + ' qui répondent');
+    check(llm.journal(500).length === avantJournal,
+      'la lecture des modèles ne consomme aucun jeton et ne se consigne pas',
+      'journal inchangé : ' + avantJournal);
+
+    // ── 11. Un 404 rend la phrase du fournisseur ─────────────────────────
+    // Elle était jetée : on annonçait « requête refusée (404) » en tenant
+    // « The model X does not exist ». C'est la seule famille d'échecs où le
+    // fournisseur désigne NOTRE faute, donc celle où ses mots valent le plus.
+    // L'ordre d'essai a été écrit sur disque par une vérification plus haut,
+    // alors que ce moteur n'avait pas encore de clé : on le nomme donc ici.
+    // (C'est aussi vrai en production — un moteur dont la clé arrive après le
+    // choix d'un ordre explicite n'y entre pas tout seul.)
+    llm.ecrireConfig(['mistral', 'cerebras']);
+    const r404 = await llm.chat({ profil: 'rapide', agent: 'banc-404',
+      messages: [{ role: 'user', content: 'bonjour' }] });
+    const tentMistral = (r404.tentatives || []).filter(function (t) { return t.moteur === 'mistral'; })[0];
+    check(tentMistral && /does not exist/.test(String(tentMistral.raison || '')),
+      'un 404 rapporte la phrase du fournisseur, pas seulement le code',
+      tentMistral ? String(tentMistral.raison) : 'aucune tentative sur mistral');
+    check(tentMistral && tentMistral.notre_faute === true,
+      'un 404 est imputé à notre requête, pas au fournisseur',
+      tentMistral ? ('notre_faute = ' + tentMistral.notre_faute) : '—');
+
     llm.viderJournalSurDisque();
     const relu = JSON.parse(fs.readFileSync(path.join(dir, 'llm-journal.json'), 'utf8'));
     check(Array.isArray(relu) && relu.length >= 7,
       'le journal survit au redémarrage du panel', relu.length + ' appel(s) consigné(s) sur disque');
   } finally {
-    [bon, quota, panne, muet, refus].forEach(function (f) { try { f.srv.close(); } catch (e) {} });
+    [bon, quota, panne, muet, refus, catalogue].forEach(function (f) { try { f.srv.close(); } catch (e) {} });
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
   }
 

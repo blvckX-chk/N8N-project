@@ -84,6 +84,10 @@ app.get('/api/llm/epreuve', async (req, res) => {
   try { res.json(await llm.epreuve({ payants: req.query.payants, profil: req.query.profil })); }
   catch (e) { res.status(500).json({ error: String(e.message) }); }
 });
+app.get('/api/llm/modeles', async (req, res) => {
+  try { res.json(await llm.modeles({ tout: req.query.tout })); }
+  catch (e) { res.status(500).json({ error: String(e.message) }); }
+});
 app.post('/api/llm/ordre', (req, res) => {
   try { res.json({ ok: true, config: llm.ecrireConfig((req.body || {}).ordre) }); }
   catch (e) { res.status(400).json({ ok: false, error: String(e.message) }); }
@@ -551,6 +555,24 @@ tapp.get('/llm/epreuve', async (req, res) => {
   try {
     res.json(await llm.epreuve({ payants: req.query.payants, profil: req.query.profil,
       timeout_ms: req.query.timeout_ms }));
+  } catch (e) { res.status(500).json({ erreur: String(e.message) }); }
+});
+
+// ── Les modèles que le fournisseur dit servir ─────────────────────────────
+// `/llm/epreuve` dit QU'un moteur refuse ; elle ne dit pas quel nom mettre à
+// la place. Les noms de modèles du registre sont écrits à la main et les
+// offres gratuites les renomment sans prévenir : trois fournisseurs ont
+// répondu 404 le même matin pour cette seule raison. Cette route demande à
+// chacun la liste de ce qu'il sert et désigne, nom par nom, ceux qu'il ne
+// connaît plus — avec la variable d'environnement à corriger.
+// Lecture seule et sans jeton consommé : aucun modèle n'est appelé, donc les
+// moteurs payants sont interrogés comme les autres.
+tapp.get('/llm/modeles', async (req, res) => {
+  if (LLM_TOKEN && String(req.get('X-Forge-Token') || '') !== LLM_TOKEN) {
+    return res.status(401).json({ ok: false, erreur: 'jeton de passerelle invalide' });
+  }
+  try {
+    res.json(await llm.modeles({ tout: req.query.tout, timeout_ms: req.query.timeout_ms }));
   } catch (e) { res.status(500).json({ erreur: String(e.message) }); }
 });
 tapp.listen(TELEMETRY_PORT, () => console.log('📡 Télémétrie LLM (interne) sur le port ' + TELEMETRY_PORT));

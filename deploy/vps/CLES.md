@@ -279,6 +279,58 @@ répondu, à ne pas confondre avec `configures`. Puis, moteur par moteur :
 Cette épreuve **n'est pas consignée** au journal des appels : elle ne doit pas
 fausser la mesure « quel moteur a servi quel agent ».
 
+### Étape 2-bis — quand un moteur répond « requête refusée (404) »
+
+Un 404 sur une route `chat/completions` ne veut presque jamais dire « route
+absente ». Il veut dire **« ce modèle, je ne le connais pas »** : les offres
+gratuites renomment et retirent leurs modèles bien plus souvent qu'elles ne
+changent leur URL, et les noms du registre ont été écrits à la main.
+
+Ne devinez pas le nouveau nom, et ne me le demandez pas de mémoire :
+demandez-le au fournisseur.
+
+```bash
+docker exec forge-panel wget -qO- \
+  --header="Authorization: Bearer $LLM_GATEWAY_TOKEN" \
+  http://127.0.0.1:3001/llm/modeles
+```
+
+Lecture seule, gratuite, aucun jeton consommé — aucun modèle n'est appelé,
+donc les moteurs payants sont interrogés comme les autres. Lisez
+`a_corriger` : c'est le nombre de moteurs portant au moins un nom que leur
+fournisseur ne connaît plus. Pour chacun, la réponse donne :
+
+| Champ | Ce qu'il dit |
+|---|---|
+| `profils.<profil>.connu` | `false` = le fournisseur ne sert pas ce nom |
+| `profils.<profil>.variable` | la variable d'environnement exacte à corriger |
+| `profils.<profil>.candidats` | des noms **pris dans la liste du fournisseur**, classés par proximité — jamais inventés |
+| `servis` | un extrait de ce qu'il sert vraiment (`?tout=1` pour la liste entière) |
+
+Puis corrigez dans `.env.vps` et redémarrez — **sans reconstruire**, les noms
+de modèles sont lus à chaque appel :
+
+```bash
+# exemple, avec le nom que /llm/modeles a désigné
+echo 'GROQ_MODEL_RAPIDE=<le nom que le fournisseur annonce>' >> .env.vps
+docker compose -f docker-compose.vps.yml --env-file .env.vps up -d forge-panel
+```
+
+Enfin reprenez l'étape 2 : `repondent` doit avoir augmenté.
+
+Trois remarques qui vous éviteront du temps perdu :
+
+- **Un moteur dont la clé arrive après un choix d'ordre explicite n'entre pas
+  tout seul dans cet ordre.** Si `/llm/etat` montre `ordre_par_defaut: false`
+  et qu'un moteur nouvellement configuré n'y figure pas, remettez l'ordre par
+  défaut depuis le panel.
+- **Tous les moteurs gratuits en panne font tomber chaque appel sur le moteur
+  payant**, qui est dernier par construction. Un nom de modèle périmé devient
+  donc une dépense, silencieusement. C'est la raison d'être de cette étape.
+- `/llm/epreuve` rapporte désormais la phrase du fournisseur (« The model X
+  does not exist »), et `notre_faute: true` signifie que la correction est de
+  notre côté — pas la peine d'attendre que le fournisseur revienne.
+
 ### Étape 3 — Le pipeline va-t-il plus loin qu'avant ? (le pas IV-b)
 
 C'est la validation qui compte : les clés sont là pour que les agents à modèle

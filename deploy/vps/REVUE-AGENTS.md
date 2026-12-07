@@ -64,7 +64,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Interface — cas ouverts dans un vrai navigateur (chromium (playwright)) | 7 |
 | Interface — vérifications | 154 |
 | Interface — en échec | 0 |
-| Passerelle de modèles — vérifications | 26 |
+| Passerelle de modèles — vérifications | 36 |
 | Passerelle de modèles — en échec | 0 |
 | Sources officielles — URL citées par le rapport | 55 |
 | Sources officielles — disponibilité vérifiée en direct | oui (HTTP 200 sur chaque URL) |
@@ -84,7 +84,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Images — fichiers exigés mais non copiés | 0 |
 | Images — vérifications | 17 |
 | Images — en échec | 0 |
-| **Total des bancs — vérifications** | **919** |
+| **Total des bancs — vérifications** | **929** |
 | **Total des bancs — en échec** | **0** |
 
 **Statut de chaque agent, par cas d'entrée**

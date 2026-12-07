@@ -91,7 +91,7 @@ Au 6 décembre 2026, sur **quatorze cahiers des charges professionnels** passés
 production : **treize lectures sur quatorze couvrent leur document**, treize applications démarrent, passent leurs
 tests et résistent au DAST — et **la quatorzième est refusée avant génération**, parce que son document
 ne déclare aucun modèle de données. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **919 vérifications des bancs, 0 en échec** — total calculé par `revue.js` lui-même, et non recopié : il avait dérivé de trente unités avant qu'on le lui fasse additionner.
+navigateur. **929 vérifications des bancs, 0 en échec** — total calculé par `revue.js` lui-même, et non recopié : il avait dérivé de trente unités avant qu'on le lui fasse additionner.
 
 Une application générée **s'améliore sans perdre ses données** : on demande une ressource ou un
 champ de plus, la v1.1 se redéploie par-dessus la base existante, et chacune des six ressources

@@ -196,6 +196,27 @@ function viderJournalSurDisque() {
 // chose. Un quota atteint justifie de passer au moteur suivant ; un 400 répété
 // sur TOUS les moteurs désigne notre propre requête, et le dire évite de
 // chercher une panne de fournisseur qui n'existe pas.
+// Le fournisseur, lui, SAIT pourquoi il refuse, et il l'écrit dans son corps
+// de réponse. Le classeur le jetait : on annonçait « requête refusée (404) »
+// en tenant dans la main la phrase « model X does not exist ». Un échec qui
+// se dit sans dire ce qu'il sait n'est pas dit (R5).
+function motsDuFournisseur(message) {
+  let t = String(message || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  // Un corps d'erreur renvoie parfois la requête en écho. Rien qui ait la
+  // forme d'une clé ne doit ressortir d'ici : ce texte va dans une réponse
+  // HTTP et dans le journal.
+  t = t.replace(/\b(?:sk|gsk|csk|or)[-_][A-Za-z0-9_-]{12,}/gi, '«clé»')
+       .replace(/\b[A-Za-z0-9_-]{40,}\b/g, '«clé»');
+  // Les API compatibles OpenAI mettent la phrase utile dans error.message.
+  try {
+    const j = JSON.parse(t);
+    const m = (j && j.error && (j.error.message || j.error.code)) || (j && j.message);
+    if (typeof m === 'string' && m.trim()) t = m.trim();
+  } catch (e) { /* corps non-JSON : on garde le texte brut, il vaut mieux que rien */ }
+  return t.slice(0, 180);
+}
+
 function classer(http, message) {
   if (http === 429) return { raison: 'quota atteint', bascule: true };
   if (http === 402) return { raison: 'crédits épuisés', bascule: true };
@@ -204,7 +225,13 @@ function classer(http, message) {
     return { raison: 'injoignable', bascule: true };
   }
   if (http >= 500) return { raison: 'panne du fournisseur (' + http + ')', bascule: true };
-  if (http === 400 || http === 404 || http === 422) return { raison: 'requête refusée (' + http + ')', bascule: true, notre_faute: true };
+  if (http === 400 || http === 404 || http === 422) {
+    // Sur une route `/chat/completions` compatible OpenAI, un 404 désigne
+    // presque toujours un MODÈLE inconnu, pas une route absente.
+    const mots = motsDuFournisseur(message);
+    return { raison: 'requête refusée (' + http + ')' + (mots ? ' — ' + mots : ''),
+      bascule: true, notre_faute: true };
+  }
   if (http) return { raison: 'HTTP ' + http, bascule: true };
   return { raison: String(message || 'erreur inconnue').slice(0, 160), bascule: true };
 }
@@ -300,7 +327,12 @@ async function chat(demande) {
     }
     const c = classer(r.http, r.message);
     if (c.notre_faute) notreFaute++;
-    tentatives.push({ moteur: id, statut: 'échec', http: r.http, raison: c.raison, ms: r.ms, modele: r.modele });
+    // `notre_faute` était compté pour le verdict global mais absent de chaque
+    // tentative : l'agent lisait « refusé » sans savoir de qui est la faute,
+    // alors que c'est la seule information qui change ce qu'il doit faire —
+    // corriger notre requête, ou attendre que le fournisseur revienne.
+    tentatives.push({ moteur: id, statut: 'échec', http: r.http, raison: c.raison,
+      notre_faute: !!c.notre_faute, ms: r.ms, modele: r.modele });
   }
 
   // Tous ont échoué. On ne rend pas de contenu : l'agent bascule sur son
@@ -418,11 +450,155 @@ async function epreuve(options) {
   };
 }
 
+// ── Ce que le fournisseur dit SERVIR ──────────────────────────────────────
+// Le registre plus haut porte des noms de modèles écrits à la main. Les
+// offres gratuites renomment et retirent leurs modèles bien plus souvent
+// qu'elles ne changent leur URL : ces noms vieillissent donc, et rien ne le
+// signale — jusqu'au jour où trois fournisseurs répondent 404 le même matin.
+// C'est la faute des numéros CWE recopiés de mémoire, et du nom de service
+// recopié dans une procédure : un nom recopié est un nom qui finit par
+// mentir.
+//
+// Ces fonctions demandent au fournisseur la liste de ce qu'il sert, puis y
+// confrontent nos trois noms de profil. Le nom à corriger ne vient plus
+// d'une mémoire : il vient de l'API qui le refuse. Et comme chaque nom est
+// surchargeable par variable d'environnement, la correction ne demande
+// aucune reconstruction d'image.
+function urlModeles(m) {
+  const sur = String(process.env[m.id.toUpperCase() + '_MODELS_URL'] || '').trim();
+  if (sur) return sur;
+  const u = String(m.url() || '');
+  if (!u) return '';
+  if (/\/chat\/completions\/?$/.test(u)) return u.replace(/\/chat\/completions\/?$/, '/models');
+  try { const p = new URL(u); return p.origin + '/v1/models'; } catch (e) { return ''; }
+}
+
+function variableModele(m, profil) {
+  if (m.id === 'perso') return 'FALLBACK_LLM_MODEL';
+  return m.id.toUpperCase() + '_MODEL_' + profil.toUpperCase();
+}
+
+function unGet(url, cle, timeoutMs) {
+  return new Promise(function (resolve) {
+    let u;
+    try { u = new URL(url); } catch (e) { return resolve({ ok: false, http: 0, message: 'URL invalide' }); }
+    const mod = u.protocol === 'https:' ? require('https') : require('http');
+    const req = mod.request({
+      host: u.hostname, port: u.port || (u.protocol === 'https:' ? 443 : 80),
+      path: u.pathname + u.search, method: 'GET',
+      headers: { 'Authorization': 'Bearer ' + cle, 'Accept': 'application/json' },
+      timeout: timeoutMs
+    }, function (r) {
+      let b = '';
+      r.on('data', function (c) { b += c; });
+      r.on('end', function () {
+        if (r.statusCode >= 400) return resolve({ ok: false, http: r.statusCode, message: b.slice(0, 300) });
+        let j = null;
+        try { j = JSON.parse(b); } catch (e) { return resolve({ ok: false, http: r.statusCode, message: 'liste illisible' }); }
+        // Compatible OpenAI : { data: [ { id } ] }. Deux autres formes
+        // circulent, on les accepte plutôt que d'échouer sur un détail.
+        const brut = Array.isArray(j) ? j : (j.data || j.models || []);
+        const ids = (Array.isArray(brut) ? brut : [])
+          .map(function (x) { return typeof x === 'string' ? x : String((x && (x.id || x.name)) || ''); })
+          .filter(Boolean);
+        if (!ids.length) return resolve({ ok: false, http: r.statusCode, message: 'liste vide ou forme inattendue' });
+        resolve({ ok: true, http: r.statusCode, ids: ids });
+      });
+    });
+    req.on('error', function (e) { resolve({ ok: false, http: 0, message: String(e.message) }); });
+    req.on('timeout', function () { req.destroy(); resolve({ ok: false, http: 408, message: 'délai dépassé' }); });
+    req.end();
+  });
+}
+
+// Les candidats ne sont PAS devinés : ils sont choisis dans la liste du
+// fournisseur, classés par nombre de fragments communs avec le nom périmé.
+// Un candidat est donc toujours un nom que le fournisseur vient d'annoncer.
+function proches(nom, vus) {
+  const frag = function (x) { return String(x).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); };
+  const a = frag(nom);
+  if (!a.length) return [];
+  return vus.map(function (v) {
+    const b = frag(v);
+    let n = 0;
+    a.forEach(function (x) { if (b.indexOf(x) >= 0) n++; });
+    return { nom: v, fragments_communs: n };
+  }).filter(function (x) { return x.fragments_communs > 0; })
+    .sort(function (x, y) { return y.fragments_communs - x.fragments_communs || x.nom.length - y.nom.length; })
+    .slice(0, 5);
+}
+
+/**
+ * Confronte les noms de modèles du registre à ce que chaque fournisseur
+ * annonce servir. Lecture seule, gratuite, et sans consommation de jetons :
+ * contrairement à `/llm/epreuve`, elle n'appelle aucun modèle.
+ * Rend : { interrogeables, repondent, a_corriger, moteurs[] }
+ */
+async function modeles(options) {
+  const o = options || {};
+  const timeoutMs = Math.min(Math.max(parseInt(o.timeout_ms, 10) || 15000, 2000), 60000);
+  const tout = !!o.tout;
+  const resultats = [];
+
+  for (const m of MOTEURS) {
+    const attendus = m.modeles() || {};
+    const base = { id: m.id, libelle: m.libelle, payant: !!m.payant, configure: configurable(m) };
+    if (!base.configure) {
+      resultats.push(Object.assign(base, { ok: false, interroge: false,
+        raison: 'non configuré : ' + m.cleEnv + ' absente' + (m.url() ? '' : ' et URL absente') }));
+      continue;
+    }
+    const url = urlModeles(m);
+    if (!url) {
+      resultats.push(Object.assign(base, { ok: false, interroge: false,
+        raison: 'URL de liste introuvable : définir ' + m.id.toUpperCase() + '_MODELS_URL' }));
+      continue;
+    }
+    const r = await unGet(url, cleDe(m), timeoutMs);
+    if (!r.ok) {
+      resultats.push(Object.assign(base, { ok: false, interroge: true, url: url, http: r.http,
+        raison: classer(r.http, r.message).raison }));
+      continue;
+    }
+    const profils = {};
+    const manquants = [];
+    PROFILS.forEach(function (p) {
+      const nom = attendus[p] || '';
+      const connu = !!nom && r.ids.indexOf(nom) >= 0;
+      profils[p] = { nom: nom || null, connu: connu, variable: variableModele(m, p) };
+      if (nom && !connu) {
+        profils[p].candidats = proches(nom, r.ids);
+        manquants.push(p);
+      }
+    });
+    resultats.push(Object.assign(base, { ok: true, interroge: true, url: url,
+      nombre: r.ids.length, profils: profils, manquants: manquants,
+      // La liste entière peut compter des centaines d'entrées chez une
+      // passerelle multi-fournisseurs : on en montre un extrait, `tout=1`
+      // donne le reste.
+      servis: tout ? r.ids : r.ids.slice(0, 40),
+      servis_tronque: !tout && r.ids.length > 40 }));
+  }
+
+  const interroges = resultats.filter(function (x) { return x.interroge; });
+  return {
+    date: new Date().toISOString(),
+    interrogeables: interroges.length,
+    repondent: interroges.filter(function (x) { return x.ok; }).length,
+    // Le chiffre qui compte : combien de moteurs portent au moins un nom de
+    // modèle que leur fournisseur ne connaît pas.
+    a_corriger: resultats.filter(function (x) { return x.ok && x.manquants.length; }).length,
+    moteurs: resultats
+  };
+}
+
 function journal(n) {
   const k = Math.min(Math.max(parseInt(n, 10) || 50, 1), JOURNAL_MAX);
   return lireJournal().slice(0, k);
 }
 
 module.exports = {
-  epreuve, chat, etat, journal, ecrireConfig, lireConfig, viderJournalSurDisque,
-  MOTEURS, PROFILS, _classer: classer, _ordreParDefaut: ordreParDefaut };
+  epreuve, chat, etat, journal, modeles, ecrireConfig, lireConfig, viderJournalSurDisque,
+  MOTEURS, PROFILS, _classer: classer, _ordreParDefaut: ordreParDefaut,
+  _urlModeles: urlModeles, _variableModele: variableModele, _proches: proches,
+  _motsDuFournisseur: motsDuFournisseur };
