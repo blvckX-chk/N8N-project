@@ -7,3 +7,9 @@ node_modules/
 
 # specifications clients : hors du depot (Drive)
 docs/specs/
+
+# Rapports produits par les bancs : régénérés à chaque passage, jamais versionnés.
+# (REVUE-AGENTS.md, elle, EST versionnée : c'est le document de preuve, et sa
+# section mesurée est réécrite par bench/revue.js depuis ces rapports.)
+deploy/vps/bench/*-report.json
+deploy/vps/bench/report.json

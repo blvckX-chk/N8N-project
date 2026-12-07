@@ -46,7 +46,7 @@ le matériau de rédaction vivent dans le Drive (document « ARCHIVE — Forge I
 
 ```
 deploy/vps/workflows/     22 workflows n8n — les agents et l'Orchestrateur
-deploy/vps/bench/         les sept bancs d'épreuve + leurs cas (cases/*.json)
+deploy/vps/bench/         les huit bancs d'épreuve + leurs cas (cases/*.json)
 deploy-service/           service de déploiement + socle d'épreuve (trial.js)
 memory-service/           mémoire vectorielle (RAG)
 pdf-extractor/            extraction PDF / DOCX / image, isolée de n8n (extraction.js : partagé avec les bancs)
@@ -60,7 +60,7 @@ ignoré par git).
 
 ---
 
-## Les sept bancs
+## Les huit bancs
 
 Rien ne s'importe dans n8n sans être passé par eux. Chacun prouve une chose que les autres ne
 peuvent pas prouver.
@@ -72,6 +72,7 @@ node deploy/vps/bench/socle.js                                # instances réell
 node deploy/vps/bench/orchestrateur.js                        # le câblage des 102 nœuds
 node deploy/vps/bench/front.js                                # l'interface, dans Chromium
 node deploy/vps/bench/llm.js                                  # la passerelle de modèles
+node deploy/vps/bench/sources.js                              # les sources officielles du rapport
 FORGE_SPECS_DIR=… node deploy/vps/bench/chaine.js             # la chaîne, sur de vrais CDC
 node deploy/vps/bench/revue.js                                # agrège, et échoue s'il reste un échec
 ```
@@ -86,9 +87,15 @@ Au 6 décembre 2026, sur **onze cahiers des charges professionnels** passés en 
 production : **les onze lectures couvrent leur document**, dix applications démarrent, passent leurs
 tests et résistent au DAST — et **la onzième est refusée avant génération**, parce que son document
 ne déclare aucun modèle de données. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **724 vérifications des bancs, 0 en échec.**
+navigateur. **742 vérifications des bancs, 0 en échec.**
 
-Ce refus est le résultat le plus important de la journée : la Forge dit « ton document ne déclare
+Et chaque constat de sécurité est désormais **vérifiable à la source** : catégorie OWASP Top 10,
+fiche CWE, aide-mémoire OWASP, exigence ASVS — 55 URL, appelées une par une pour s'assurer qu'elles
+répondent. Les CWE cités sont uniquement ceux dont MITRE autorise l'usage, d'après un relevé daté de
+son API : CWE-613, qu'on prendrait pour « jeton sans expiration », est interdit depuis sa
+dépréciation.
+
+Ce refus de PickUp est le résultat le plus important de la journée : la Forge dit « ton document ne déclare
 pas ses données, voici les quatre façons de le faire » au lieu de prendre des intitulés d'écran pour
 des entités. De même, un PDF scanné ne s'entend plus répondre « spécification trop courte » : il
 reçoit la cause (aucune couche texte) et le remède (réexport depuis la source, ou OCR).

@@ -1,0 +1,192 @@
+{
+ "_source": "https://cwe-api.mitre.org/api/v1/cwe/weakness/<id> — API officielle de MITRE",
+ "_releve_le": "2026-12-06",
+ "_pourquoi": "Un CWE au mappage interdit ou deprecie cite dans un rapport de securite se fait reprendre. Ce relevé est DATÉ et VÉRIFIABLE : il n'est pas écrit de mémoire. Le banc deploy/vps/bench/sources.js le relit, et le revérifie contre l'API quand on lui donne le réseau (FORGE_SOURCES_RESEAU=1).",
+ "cwe": {
+  "20": {
+   "usage": "Discouraged",
+   "nom": "Improper Input Validation",
+   "statut": "Stable"
+  },
+  "22": {
+   "usage": "Allowed-with-Review",
+   "nom": "Improper Limitation of a Pathname to a Restricted Directory",
+   "statut": "Stable"
+  },
+  "78": {
+   "usage": "Allowed",
+   "nom": "Improper Neutralization of Special Elements used in an OS Command",
+   "statut": "Stable"
+  },
+  "79": {
+   "usage": "Allowed",
+   "nom": "Improper Neutralization of Input During Web Page Generation",
+   "statut": "Stable"
+  },
+  "89": {
+   "usage": "Allowed",
+   "nom": "Improper Neutralization of Special Elements used in an SQL Command",
+   "statut": "Stable"
+  },
+  "95": {
+   "usage": "Allowed",
+   "nom": "Improper Neutralization of Directives in Dynamically Evaluated Code",
+   "statut": "Incomplete"
+  },
+  "200": {
+   "usage": "Discouraged",
+   "nom": "Exposure of Sensitive Information to an Unauthorized Actor",
+   "statut": "Draft"
+  },
+  "209": {
+   "usage": "Allowed",
+   "nom": "Generation of Error Message Containing Sensitive Information",
+   "statut": "Draft"
+  },
+  "266": {
+   "usage": "Allowed",
+   "nom": "Incorrect Privilege Assignment",
+   "statut": "Draft"
+  },
+  "269": {
+   "usage": "Discouraged",
+   "nom": "Improper Privilege Management",
+   "statut": "Draft"
+  },
+  "285": {
+   "usage": "Discouraged",
+   "nom": "Improper Authorization",
+   "statut": "Draft"
+  },
+  "306": {
+   "usage": "Allowed",
+   "nom": "Missing Authentication for Critical Functionality",
+   "statut": "Draft"
+  },
+  "307": {
+   "usage": "Allowed",
+   "nom": "Improper Restriction of Excessive Authentication Attempts",
+   "statut": "Draft"
+  },
+  "319": {
+   "usage": "Allowed",
+   "nom": "Cleartext Transmission of Sensitive Information",
+   "statut": "Draft"
+  },
+  "327": {
+   "usage": "Allowed-with-Review",
+   "nom": "Use of a Broken or Risky Cryptographic Algorithm",
+   "statut": "Draft"
+  },
+  "338": {
+   "usage": "Allowed",
+   "nom": "Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)",
+   "statut": "Draft"
+  },
+  "359": {
+   "usage": "Allowed",
+   "nom": "Exposure of Private Personal Information to an Unauthorized Actor",
+   "statut": "Incomplete"
+  },
+  "497": {
+   "usage": "Allowed",
+   "nom": "Exposure of Sensitive System Information to an Unauthorized Control Sphere",
+   "statut": "Incomplete"
+  },
+  "502": {
+   "usage": "Allowed",
+   "nom": "Deserialization of Untrusted Data",
+   "statut": "Draft"
+  },
+  "521": {
+   "usage": "Allowed",
+   "nom": "Weak Password Requirements",
+   "statut": "Draft"
+  },
+  "532": {
+   "usage": "Allowed",
+   "nom": "Insertion of Sensitive Information into Log File",
+   "statut": "Incomplete"
+  },
+  "601": {
+   "usage": "Allowed",
+   "nom": "URL Redirection to Untrusted Site",
+   "statut": "Draft"
+  },
+  "613": {
+   "usage": "Prohibited",
+   "nom": "DEPRECATED: Insufficient Session Expiration",
+   "statut": "Deprecated"
+  },
+  "639": {
+   "usage": "Allowed",
+   "nom": "Authorization Bypass Through User-Controlled Key",
+   "statut": "Incomplete"
+  },
+  "693": {
+   "usage": "Discouraged",
+   "nom": "Protection Mechanism Failure",
+   "statut": "Draft"
+  },
+  "798": {
+   "usage": "Allowed-with-Review",
+   "nom": "Use of Hard-coded Credentials",
+   "statut": "Draft"
+  },
+  "918": {
+   "usage": "Allowed",
+   "nom": "Server-Side Request Forgery",
+   "statut": "Incomplete"
+  },
+  "942": {
+   "usage": "Allowed",
+   "nom": "Permissive Cross-domain Security Policy with Untrusted Domains",
+   "statut": "Incomplete"
+  },
+  "1004": {
+   "usage": "Allowed",
+   "nom": "Sensitive Cookie Without 'HttpOnly' Flag",
+   "statut": "Incomplete"
+  },
+  "1021": {
+   "usage": "Allowed",
+   "nom": "Improper Restriction of Rendered UI Layers or Frames",
+   "statut": "Incomplete"
+  },
+  "1275": {
+   "usage": "Allowed",
+   "nom": "Sensitive Cookie with Improper SameSite Attribute",
+   "statut": "Incomplete"
+  },
+  "1287": {
+   "usage": "Allowed",
+   "nom": "Improper Validation of Specified Type of Input",
+   "statut": "Incomplete"
+  },
+  "1321": {
+   "usage": "Allowed",
+   "nom": "Improperly Controlled Modification of Object Prototype Attributes",
+   "statut": "Incomplete"
+  },
+  "1462": {
+   "usage": "Allowed-with-Review",
+   "nom": "Improper Session Management",
+   "statut": "Incomplete"
+  },
+  "1463": {
+   "usage": "Allowed",
+   "nom": "Insufficient Session Timeout Value",
+   "statut": "Incomplete"
+  },
+  "1464": {
+   "usage": "Allowed",
+   "nom": "Improper Session Invalidation",
+   "statut": "Incomplete"
+  },
+  "1465": {
+   "usage": "Allowed",
+   "nom": "Improper Session Invalidation after User Logout",
+   "statut": "Incomplete"
+  }
+ }
+}
