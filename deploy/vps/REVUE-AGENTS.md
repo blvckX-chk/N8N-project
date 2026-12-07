@@ -57,9 +57,9 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Orchestrateur — vérifications (5 scénarios) | 37 |
 | Orchestrateur — en échec | 0 |
 | Orchestrateur — constats connus non résolus | 0 |
-| Chaîne complète — cahiers des charges réels | 12 |
-| Chaîne complète — lectures qui couvrent leur document | 12 / 12 |
-| Chaîne complète — vérifications | 333 |
+| Chaîne complète — cahiers des charges réels | 14 |
+| Chaîne complète — lectures qui couvrent leur document | 14 / 14 |
+| Chaîne complète — vérifications | 393 |
 | Chaîne complète — en échec | 0 |
 | Interface — cas ouverts dans un vrai navigateur (chromium (playwright)) | 7 |
 | Interface — vérifications | 154 |
@@ -95,7 +95,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | **SCA** | `5.5` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **Secrets** | `5.3` | ok → PASS · fuite → FAIL · vide → ERROR · illisible → ERROR | — |
 | **Spec Linter** | `1.8` | ok → PASS · pauvre → FAIL · scanne → FAIL · colle → FAIL · sans_modele → FAIL · vide → FAIL · illisible → FAIL | — |
-| **Spec Normalizer** | `1.31` | ok+ok → PASS · ok+down → WARN · ok+garbage → WARN · vide+ok → PASS · illisible+ok → PASS | succès attendu : une spec vide reste acceptée si le LLM répond — le Spec Linter la bloque en amont |
+| **Spec Normalizer** | `1.34` | ok+ok → PASS · ok+down → WARN · ok+garbage → WARN · vide+ok → PASS · illisible+ok → PASS | succès attendu : une spec vide reste acceptée si le LLM répond — le Spec Linter la bloque en amont |
 | **Tests L0** | `1.3` | ok → PASS · vide → FAIL · illisible → FAIL | — |
 | **Version Manager** | `1.2` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **ZIP Analyzer** | `2.8` | vide → PASS · illisible → PASS | succès attendu : n'est appelé qu'avec un ZIP ; sans ZIP il n'a rien à contredire |

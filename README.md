@@ -84,11 +84,11 @@ Le détail de chaque banc est dans le RUNBOOK.
 
 ## L'état, en une ligne
 
-Au 6 décembre 2026, sur **douze cahiers des charges professionnels** passés en PDF, comme en
-production : **onze lectures sur douze couvrent leur document**, onze applications démarrent, passent leurs
-tests et résistent au DAST — et **la douzième est refusée avant génération**, parce que son document
+Au 6 décembre 2026, sur **quatorze cahiers des charges professionnels** passés en PDF, comme en
+production : **treize lectures sur quatorze couvrent leur document**, treize applications démarrent, passent leurs
+tests et résistent au DAST — et **la quatorzième est refusée avant génération**, parce que son document
 ne déclare aucun modèle de données. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **785 vérifications des bancs, 0 en échec.**
+navigateur. **845 vérifications des bancs, 0 en échec.**
 
 Une application générée **s'améliore sans perdre ses données** : on demande une ressource ou un
 champ de plus, la v1.1 se redéploie par-dessus la base existante, et chacune des six ressources

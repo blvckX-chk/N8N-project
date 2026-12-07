@@ -141,6 +141,17 @@ function acteursDeclares(texte) {
     const t = sansAccents(lignes[i]);
     if (!/\b(acteurs|roles|profils|personas)\b/.test(t)) continue;
     if (lignes[i].trim().length > 60) continue;              // c'est une phrase, pas un titre
+    // Un VRAI titre de section, et non de la prose qui mentionne le mot.
+    // « 8.2 Double authentification des acteurs internes » et « acteurs
+    // internes. » déclenchaient ce balayage, qui ramassait ensuite les huit
+    // termes du glossaire de PharmaGarde — « Idempotent », « Moindre
+    // privilege », « Donnee sensible » — et la mesure croyait donc que le
+    // document déclarait ces acteurs. Mesuré le 7 décembre 2026.
+    const brutTitre = lignes[i].trim();
+    const estTitre = /^(?:\d{1,2}(?:\.\d{1,2}){0,2}[.)]?\s+)?[A-ZÀ-ÝŒ]/.test(brutTitre)
+      && !/[.;!?]$/.test(brutTitre)
+      && /\b(acteurs|roles|profils|personas)\b/.test(sansAccents(brutTitre).toLowerCase().split(/\s+/).slice(0, 4).join(' '));
+    if (!estTitre) continue;
     for (let j = i + 1; j < Math.min(lignes.length, i + 80); j++) {
       const brut = lignes[j].trim();
       if (/^\d{2}\s+[A-ZÀ-Ý]/.test(brut)) break;             // titre numéroté suivant
@@ -153,6 +164,61 @@ function acteursDeclares(texte) {
       if (lettres.length < 3) continue;
       const majuscules = sansPrefixe.replace(/[^A-ZÀ-Ý]/g, '').length;
       if (majuscules / lettres.length >= 0.8) ajoute(sansPrefixe);
+    }
+  }
+
+  // 2 bis. « Nom : ce qu'il fait », sous un titre d'acteurs — la forme
+  // d'Ekklesia. Sans elle, le document déclarait zéro acteur pour la mesure,
+  // qui n'avait donc rien à comparer aux trois que Forge lit.
+  const LIGNE_ACTEUR = /^([A-ZÀ-ÝŒ][^\t:]{2,41})\s*:\s*(\S[\s\S]{14,})$/;
+  for (let i = 0; i < lignes.length; i++) {
+    const brut = lignes[i].trim();
+    if (brut.length > 60) continue;
+    if (!/^(?:\d{1,2}(?:\.\d{1,2}){0,2}[.)]?\s*)?acteurs?(?:\s+et\s+(?:r[ôo]les?|profils?))?\s*:?\s*$/i.test(sansAccents(brut).replace(/^(\d[\d.)\s]*)/, '$1'))
+        && !/^(?:\d{1,2}(?:\.\d{1,2}){0,2}[.)]?\s+)?acteurs?\b/i.test(brut)) continue;
+    for (let j = i + 1; j < Math.min(lignes.length, i + 30); j++) {
+      const l = lignes[j].trim();
+      if (!l) continue;
+      if (/^\d{1,2}(?:\.\d{1,2})?[.)]?\s+\S/.test(l)) break;     // section suivante
+      if (l.indexOf('\t') >= 0) break;                            // un tableau commence
+      const a = l.match(LIGNE_ACTEUR);
+      if (a && a[1].trim().split(/\s+/).length <= 4) ajoute(a[1]);
+    }
+  }
+
+  // 3. Un TABLEAU d'acteurs : « Acteur | Nature | Droits principaux ».
+  // PharmaGarde déclare ainsi ses deux rôles — Pharmacien et Gestionnaire de
+  // stock — et la mesure n'en voyait aucun : elle n'avait donc rien à
+  // comparer pendant que Forge en fabriquait huit à partir d'un glossaire
+  // (« idempotent », « moindre_privilege », « donnee_sensible »). Mesuré le
+  // 7 décembre 2026. L'en-tête se répète à chaque saut de page : on le
+  // reconnaît à chaque fois, et la première cellule de chaque ligne donne
+  // l'acteur.
+  const ENTETE_ACTEUR = new RegExp('^(acteurs?|r[ôo]les?|profils?|personas?)(?![A-Za-zÀ-ÿ])', 'i');
+  const COL_ACTEUR = new RegExp('^(nature|droits?|description|r[ôo]les?|permissions?|habilitations?|responsabilit[ée]s?)(?![A-Za-zÀ-ÿ])', 'i');
+  for (let i = 0; i < lignes.length; i++) {
+    const c = lignes[i].split('\t').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (c.length < 2) continue;
+    if (!(ENTETE_ACTEUR.test(c[0]) && c.slice(1).some(function (x) { return COL_ACTEUR.test(x); }))) continue;
+    // Un en-tête porte des LIBELLÉS courts, pas des définitions. Le glossaire
+    // de PharmaGarde définit le mot « Acteur » : sa première ligne est
+    // « Acteur | Role d'authentification interagissant avec le systeme, » —
+    // elle passait donc pour un en-tête de tableau d'acteurs, et les huit
+    // termes suivants du glossaire étaient pris pour des acteurs déclarés.
+    // La mesure croyait alors que le document déclarait ce que Forge avait
+    // inventé, et son signal se taisait. Mesuré le 7 décembre 2026.
+    if (c.some(function (x) { return x.length > 24; })) continue;
+    for (let j = i + 1; j < Math.min(lignes.length, i + 40); j++) {
+      const l = lignes[j];
+      if (/^\d{1,2}(?:\.\d{1,2})?[.)]?\s+\S/.test(l.trim())) break;   // section suivante
+      const cc = l.split('\t').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (cc.length < 2) continue;
+      if (ENTETE_ACTEUR.test(cc[0])) continue;              // en-tête répété en haut de page
+      // Un pied de page se présente comme une ligne de deux cellules :
+      // « PharmaGarde - Specification V3.0 | Page 5 ». Ce n'est pas un acteur.
+      if (cc.some(function (x) { return /^page\s*\d+/i.test(x); })) continue;
+      // Un nom d'acteur est court et commence par une capitale.
+      if (/^[A-ZÀ-ÝŒ]/.test(cc[0]) && cc[0].split(/\s+/).length <= 4) ajoute(cc[0]);
     }
   }
   return noms;
@@ -256,6 +322,49 @@ function mesurer(texte, norm) {
       detail: 'document de ' + dit.taille + ' caractères lu sans aucune règle métier' });
   }
 
+  // 4 bis. Des acteurs LUS qui ne sont pas ceux du document.
+  //    La mesure ne regardait que ce qui MANQUE. Or inventer est aussi grave :
+  //    PharmaGarde déclare deux rôles (Pharmacien, Gestionnaire de stock) et
+  //    Forge en lisait huit, tous pris dans un glossaire — « idempotent »,
+  //    « moindre_privilege », « donnee_sensible ». L'application recevait huit
+  //    rôles qui n'existent pas, et aucun signal ne se levait, parce qu'il y
+  //    avait « assez » d'acteurs pour que « aucun_acteur_lu » se taise.
+  //    Mesuré le 7 décembre 2026.
+  //    Les deux côtés doivent être ramenés à la MÊME forme avant d'être
+  //    comparés : le document écrit « Agent d'enregistrement », la lecture
+  //    rend « agent_enregistrement ». Comparés tels quels, sept documents qui
+  //    se lisent parfaitement étaient accusés d'invention — le premier
+  //    passage de ce signal l'a montré, et c'est la comparaison qu'il fallait
+  //    corriger, pas les lectures.
+  const cle = function (x) {
+    return sansAccents(String(x || '')).toLowerCase()
+      .replace(/^(le|la|les|l|un|une)[\s_]+/, '')
+      .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/s$/, '');
+  };
+  // Deux noms désignent le même acteur si l'un des deux mots-clés de l'un se
+  // retrouve dans l'autre : « administrateur_principal » et « admin »,
+  // « correspondant_entite » et « correspondant d'entité ».
+  const memeActeur = function (a, b) {
+    const x = cle(a), y = cle(b);
+    if (!x || !y) return false;
+    if (x === y || x.indexOf(y) === 0 || y.indexOf(x) === 0) return true;
+    const mx = x.split('_').filter(function (w) { return w.length >= 4; });
+    const my = y.split('_').filter(function (w) { return w.length >= 4; });
+    return mx.some(function (w) { return my.some(function (v) { return v.indexOf(w) === 0 || w.indexOf(v) === 0; }); });
+  };
+  let acteursInventes = [];
+  if (dit.acteurs.length >= 2 && lu.acteurs.length) {
+    acteursInventes = lu.acteurs.filter(function (a) {
+      return !dit.acteurs.some(function (d) { return memeActeur(a, d); });
+    });
+    if (acteursInventes.length > lu.acteurs.length / 2) {
+      ecarts.push({ signal: 'acteurs_inventes', gravite: 'bloquant',
+        detail: 'le document déclare ' + dit.acteurs.length + ' acteur(s) (' + dit.acteurs.slice(0, 6).join(', ')
+          + ') et ' + acteursInventes.length + ' des ' + lu.acteurs.length + ' acteurs lus n\'en font pas partie : '
+          + acteursInventes.slice(0, 8).join(', ') });
+    }
+  }
+
   // 5. Signal d'alerte, non bloquant : la lecture structurée n'a pas pris sur
   //    un document long. Ce n'est pas une faute en soi — certains documents
   //    sont de la prose — mais c'est l'indice qui précède les trois écarts
@@ -270,6 +379,7 @@ function mesurer(texte, norm) {
     document: dit, lecture: lu, ecarts: ecarts,
     bloquants: bloquants.length,
     entites_manquees: entitesManquees,
+    acteurs_inventes: acteursInventes,
     // Une couverture lisible : la part des entités déclarées qui ont été lues.
     // Rendue seulement quand le document énumère ses entités, sinon elle serait
     // une invention de plus.
