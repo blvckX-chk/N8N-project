@@ -434,7 +434,7 @@ node deploy/vps/bench/cycle.js                                  # -> cycle-repor
 node deploy/vps/bench/revue.js        # sort en erreur s'il reste un échec
 ```
 
-Au 7 décembre 2026, les neuf bancs totalisent **845 vérifications, 0 en échec**, LLM coupé, sur **quatorze** cahiers des charges professionnels.
+Au 7 décembre 2026, les neuf bancs totalisent **875 vérifications, 0 en échec** (total additionné par `revue.js`, jamais recopié), LLM coupé, sur **quatorze** cahiers des charges professionnels.
 
 **Le relevé des statuts CWE est une donnée, pas un souvenir.** `deploy/vps/bench/cwe-mappage.json`
 porte sa source (l'API de MITRE), sa date et le statut de mappage de chaque CWE cité par le rapport.

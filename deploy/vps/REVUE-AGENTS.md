@@ -75,6 +75,8 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Cycle d'amélioration — vérifications | 43 |
 | Cycle d'amélioration — en échec | 0 |
 | Cycle d'amélioration — périmètre | le mécanisme du cycle ; la compréhension de la demande est LLM et n'est pas mesurée |
+| **Total des bancs — vérifications** | **875** |
+| **Total des bancs — en échec** | **0** |
 
 **Statut de chaque agent, par cas d'entrée**
 

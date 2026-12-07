@@ -164,6 +164,28 @@ if (cycle) {
   // ses chiffres, pas seulement dans son propre en-tête.
   bloc += '| Cycle d\'amélioration — périmètre | ' + (cycle.perimetre || 'non précisé') + ' |\n';
 }
+
+// ── Le total, calculé ici et nulle part ailleurs ───────────────────────────
+// Il était recopié à la main dans le README, le RUNBOOK et la feuille de
+// route — et il y a dérivé : 845 écrits là où la somme faisait 875. Un
+// chiffre recopié est un chiffre qui finit par mentir. On l'additionne donc
+// au même endroit que ses composantes, et les documents y renvoient.
+const total = [
+  apps ? (apps.total_tests || 0) : 0,
+  socle ? (socle.verifications || []).length : 0,
+  orch ? (orch.verifications || []).length : 0,
+  chaine ? (chaine.verifications || []).length : 0,
+  (front && front.executed !== false) ? (front.total || (front.verifications || []).length) : 0,
+  passerelle ? (passerelle.verifications || []).length : 0,
+  sources ? (sources.verifications || []).length : 0,
+  cycle ? (cycle.verifications || []).length : 0
+].reduce(function (a, b) { return a + b; }, 0);
+const echecs = [apps && apps.cas_en_echec, socle && socle.en_echec, orch && orch.en_echec,
+  chaine && chaine.en_echec, front && front.echecs, passerelle && passerelle.en_echec,
+  sources && sources.en_echec, cycle && cycle.en_echec]
+  .reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
+bloc += '| **Total des bancs — vérifications** | **' + total + '** |\n';
+bloc += '| **Total des bancs — en échec** | **' + echecs + '** |\n';
 bloc += '\n**Statut de chaque agent, par cas d\'entrée**\n\n';
 bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |\n|---|---|---|---|\n';
 bloc += lignes.join('\n') + '\n';
@@ -211,6 +233,7 @@ else {
 }
 fs.writeFileSync(DOC, doc);
 console.log('section mesurée réécrite dans ' + path.relative(process.cwd(), DOC));
+console.log('TOTAL : ' + total + ' vérifications, ' + echecs + ' en échec');
 console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces.length + ' faux succès'
   + (apps ? ', ' + apps.total_tests + ' tests d\'applications, ' + apps.cas_en_echec + ' en échec' : '')
   + (socle ? ', socle : ' + (socle.verifications || []).length + ' vérifications, ' + socle.en_echec + ' en échec' : '')
