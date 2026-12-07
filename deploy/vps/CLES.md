@@ -334,8 +334,30 @@ fournisseur ne connaît plus. Pour chacun, la réponse donne :
 | `profils.<profil>.candidats_ecartes` | combien ont été retirés comme non conversationnels (audio, vecteurs, garde, OCR, remplissage de trou) |
 | `servis` | un extrait de ce qu'il sert vraiment (`?tout=1` pour la liste entière) |
 
-Puis corrigez dans `.env.vps` et redémarrez — **sans reconstruire**, les noms
-de modèles sont lus à chaque appel :
+Puis corrigez dans `.env.vps` et **recréez le conteneur** — les noms de
+modèles sont lus à chaque appel, mais une variable de `.env.vps` n'atteint le
+processus que si le compose la transmet :
+
+> **Ce fil manquait, et il a coûté une quatrième validation blanche le
+> 7 décembre.** `--env-file` sert à la substitution `${VAR}` **dans le
+> compose**, pas à peupler l'environnement du conteneur. Le compose ne
+> transmettait que les clés : quatre noms de modèles corrigés dans
+> `.env.vps` n'ont jamais quitté l'hôte, et l'épreuve a réannoncé les
+> anciens. Les 25 surcharges sont désormais câblées sur `forge-panel`, et
+> `bench/images.js` confronte ce que la passerelle lit à ce que le compose
+> transmet — dans les deux sens, pour qu'un vestige ne fasse pas croire à une
+> possibilité disparue.
+
+Contrôlez d'abord que la surcharge est bien arrivée, avant d'éprouver :
+
+```bash
+docker exec forge-panel wget -qO- \
+  --header="Authorization: Bearer $LLM_GATEWAY_TOKEN" \
+  http://127.0.0.1:3001/llm/etat | tr ',' '\n' | grep -A3 '"rapide"'
+```
+
+Si `/llm/etat` annonce encore l'ancien nom, la variable n'est pas arrivée :
+inutile d'éprouver, l'épreuve dira la même chose.
 
 ```bash
 # exemple, avec le nom que /llm/modeles a désigné

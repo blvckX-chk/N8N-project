@@ -247,6 +247,52 @@ duCompose.forEach(function (sv) {
                     : 'aucun argument FORGE_COMMIT — l\'image naîtrait « inconnu »');
 });
 
+// ── Une surcharge qui n'a pas de fil n'est pas une surcharge ─────────────
+// Le registre de la passerelle annonce que chaque nom de modèle est
+// surchargeable par variable d'environnement, et CLES.md promet une
+// correction « sans reconstruire ». C'était faux : le compose ne transmettait
+// au conteneur que les clés. Le 7 décembre, quatre noms de modèles corrigés
+// dans `.env.vps` n'ont jamais quitté l'hôte, et l'épreuve a réannoncé les
+// anciens.
+//   Le banc de la passerelle ne pouvait pas le voir : il pose `process.env`
+// lui-même, donc il prouve que la passerelle LIT la variable sans jamais
+// emprunter le chemin de production. C'est R12 — un défaut qui passe tous les
+// bancs est en amont de tous les bancs. La seule mesure qui l'attrape
+// confronte ce que le code lit à ce que le déploiement transmet.
+function envDuService(texte, service) {
+  const lignes = String(texte).split('\n');
+  const out = [];
+  let dans = false, dansEnv = false;
+  lignes.forEach(function (l) {
+    if (new RegExp('^  ' + service + ':\\s*$').test(l)) { dans = true; return; }
+    if (!dans) return;
+    if (/^  [a-z0-9_.-]+:\s*$/.test(l)) { dans = false; return; }   // service suivant
+    if (/^    environment:\s*$/.test(l)) { dansEnv = true; return; }
+    if (/^    [a-z_]+:/.test(l)) { dansEnv = false; return; }        // autre clé du service
+    if (!dansEnv) return;
+    const m = l.match(/^\s+-\s+([A-Z][A-Z0-9_]*)=/);
+    if (m) out.push(m[1]);
+  });
+  return out;
+}
+const PASSERELLE = require(path.join(RACINE, 'frontend-forge-ia', 'llm.js'));
+const envPanel = envDuService(fs.readFileSync(COMPOSE, 'utf8'), 'forge-panel');
+const lues = PASSERELLE.variablesLues();
+const sansFil = lues.filter(function (v) { return envPanel.indexOf(v) < 0; });
+check(!sansFil.length,
+  'chaque variable que la passerelle lit est transmise par le compose',
+  sansFil.length ? (sansFil.length + ' sans fil : ' + sansFil.join(', '))
+    : lues.length + ' variable(s) lue(s), toutes transmises à forge-panel');
+// Et l'inverse : une variable transmise que plus personne ne lit est un
+// vestige, qui fait croire à une possibilité disparue.
+const SERVICE_PROPRE = ['PORT', 'NODE_ENV', 'N8N_URL', 'DEPLOY_URL', 'DATA_DIR', 'FORGE_COMMIT'];
+const vestiges = envPanel.filter(function (v) {
+  return /^(TCHAVI|GROQ|CEREBRAS|MISTRAL|OPENROUTER|FALLBACK|LLM)_/.test(v)
+    && lues.indexOf(v) < 0 && SERVICE_PROPRE.indexOf(v) < 0;
+});
+check(!vestiges.length, 'aucune variable de passerelle transmise sans être lue',
+  vestiges.length ? vestiges.join(', ') + ' — vestige(s)' : 'aucun vestige');
+
 const services = duCompose.map(function (x) { return x.contexte; });
 const nomDuService = {};
 duCompose.forEach(function (x) { nomDuService[x.contexte] = x.nom; });

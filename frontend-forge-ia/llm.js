@@ -621,13 +621,40 @@ async function modeles(options) {
   };
 }
 
+// ── Les variables que cette passerelle LIT ────────────────────────────────
+// Le registre annonce que chaque nom de modèle est surchargeable par variable
+// d'environnement. C'était faux en production : le compose ne transmettait au
+// conteneur que les clés, et aucune des variables de modèle ni d'URL. Une
+// surcharge qui ne peut pas atteindre le processus n'est pas une surcharge.
+//   Le banc, lui, posait `process.env` lui-même : il prouvait que la
+// passerelle LIT la variable, sans jamais emprunter le chemin de production
+// (compose → conteneur). C'est R12 — un défaut qui passe tous les bancs est
+// en amont de tous les bancs.
+//   Cette fonction rend la liste exhaustive, dérivée du registre. Le banc des
+// images s'en sert pour exiger que le compose transmette chacune : la liste ne
+// peut donc plus dériver du code qui la consomme.
+function variablesLues() {
+  // `DATA_DIR` et `FORGE_COMMIT` sont exclus volontairement : ils viennent de
+  // l'image et du déploiement, pas de `.env.vps`. Exiger leur transmission
+  // par le compose serait réclamer un fil qui n'a pas de raison d'exister.
+  const out = ['LLM_MAX_TOKENS', 'LLM_GATEWAY_TOKEN'];
+  MOTEURS.forEach(function (m) {
+    out.push(m.cleEnv);
+    if (m.id === 'perso') { out.push('FALLBACK_LLM_URL', 'FALLBACK_LLM_MODEL'); return; }
+    const P = m.id.toUpperCase();
+    out.push(P + '_URL', P + '_MODELS_URL',
+      P + '_MODEL_CODE', P + '_MODEL_RAPIDE', P + '_MODEL_DOC');
+  });
+  return out.filter(function (v, i) { return out.indexOf(v) === i; }).sort();
+}
+
 function journal(n) {
   const k = Math.min(Math.max(parseInt(n, 10) || 50, 1), JOURNAL_MAX);
   return lireJournal().slice(0, k);
 }
 
 module.exports = {
-  epreuve, chat, etat, journal, modeles, ecrireConfig, lireConfig, viderJournalSurDisque,
+  epreuve, chat, etat, journal, modeles, variablesLues, ecrireConfig, lireConfig, viderJournalSurDisque,
   MOTEURS, PROFILS, _classer: classer, _ordreParDefaut: ordreParDefaut,
   _urlModeles: urlModeles, _variableModele: variableModele, _proches: proches,
   _motsDuFournisseur: motsDuFournisseur };

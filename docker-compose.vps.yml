@@ -170,6 +170,36 @@ services:
       - FALLBACK_LLM_KEY=${FALLBACK_LLM_KEY:-}
       - FALLBACK_LLM_MODEL=${FALLBACK_LLM_MODEL:-}
       - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-8000}
+      # Surcharges de moteur. Le registre de `llm.js` annonce que chaque nom
+      # de modèle et chaque URL est surchargeable sans reconstruire l'image :
+      # ce sont ces lignes qui le rendent vrai. Sans elles, la variable posée
+      # dans `.env.vps` ne quitte jamais l'hôte. `bench/images.js` exige que
+      # la liste couvre tout ce que la passerelle lit.
+      - TCHAVI_URL=${TCHAVI_URL:-}
+      - TCHAVI_MODELS_URL=${TCHAVI_MODELS_URL:-}
+      - TCHAVI_MODEL_CODE=${TCHAVI_MODEL_CODE:-}
+      - TCHAVI_MODEL_RAPIDE=${TCHAVI_MODEL_RAPIDE:-}
+      - TCHAVI_MODEL_DOC=${TCHAVI_MODEL_DOC:-}
+      - GROQ_URL=${GROQ_URL:-}
+      - GROQ_MODELS_URL=${GROQ_MODELS_URL:-}
+      - GROQ_MODEL_CODE=${GROQ_MODEL_CODE:-}
+      - GROQ_MODEL_RAPIDE=${GROQ_MODEL_RAPIDE:-}
+      - GROQ_MODEL_DOC=${GROQ_MODEL_DOC:-}
+      - CEREBRAS_URL=${CEREBRAS_URL:-}
+      - CEREBRAS_MODELS_URL=${CEREBRAS_MODELS_URL:-}
+      - CEREBRAS_MODEL_CODE=${CEREBRAS_MODEL_CODE:-}
+      - CEREBRAS_MODEL_RAPIDE=${CEREBRAS_MODEL_RAPIDE:-}
+      - CEREBRAS_MODEL_DOC=${CEREBRAS_MODEL_DOC:-}
+      - MISTRAL_URL=${MISTRAL_URL:-}
+      - MISTRAL_MODELS_URL=${MISTRAL_MODELS_URL:-}
+      - MISTRAL_MODEL_CODE=${MISTRAL_MODEL_CODE:-}
+      - MISTRAL_MODEL_RAPIDE=${MISTRAL_MODEL_RAPIDE:-}
+      - MISTRAL_MODEL_DOC=${MISTRAL_MODEL_DOC:-}
+      - OPENROUTER_URL=${OPENROUTER_URL:-}
+      - OPENROUTER_MODELS_URL=${OPENROUTER_MODELS_URL:-}
+      - OPENROUTER_MODEL_CODE=${OPENROUTER_MODEL_CODE:-}
+      - OPENROUTER_MODEL_RAPIDE=${OPENROUTER_MODEL_RAPIDE:-}
+      - OPENROUTER_MODEL_DOC=${OPENROUTER_MODEL_DOC:-}
       # Barrière interne : sans jeton, quiconque atteint forge_net relaierait
       # des clés payantes. Le même jeton est donné à n8n ci-dessous.
       - LLM_GATEWAY_TOKEN=${LLM_GATEWAY_TOKEN:-}
