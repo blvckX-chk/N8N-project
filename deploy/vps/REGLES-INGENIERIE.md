@@ -53,7 +53,7 @@ octets réellement envoyés. **Non négociables pour tout nœud futur.**
 
 ---
 
-## 3. Les règles de preuve (R8 à R13)
+## 3. Les règles de preuve (R8 à R14)
 
 Établies du 4 au 6 décembre 2026, en rendant les agents réellement fonctionnels.
 
@@ -65,6 +65,7 @@ octets réellement envoyés. **Non négociables pour tout nœud futur.**
 | **R11** | **Une déduction se dit.** Ce que le générateur a choisi faute d'information est nommé dans sa sortie | `routes_by_convention`, `shared_reason`, `proof_level`, `unmeasured`, `inconclusive`. Sans cela, un contrôle dynamique ne distingue pas un choix d'architecture d'une faille |
 | **R12** | **Un défaut qui franchit tous les bancs est en amont de tous les bancs.** Quand chaque étape se dit correcte et que le résultat est faux, le fautif est dans ce que toutes les étapes reçoivent en commun — et le banc doit recevoir son entrée par le même chemin que la production | Deux cahiers des charges professionnels traversaient les 320 vérifications avec zéro acteur et zéro règle. Aucun agent n'était en cause : `pdf-parse` collait les cellules des tableaux faute de séparateur, et les onze lecteurs lisaient fidèlement un texte déjà détruit. La correction tient en un module d'extraction partagé par le service et les bancs |
 | **R13** | **Une référence qu'on n'a pas appelée n'est pas une référence vérifiée.** Toute donnée empruntée à une autorité extérieure — URL, identifiant de taxonomie, statut — est relevée à la source, datée, et contrôlée par un banc ; jamais écrite de mémoire | En écrivant le banc des sources, j'ai d'abord posé la liste des CWE interdits **de mémoire** : deux cent cinquante numéros, dans le banc même qui devait empêcher de livrer une donnée inventée. Remplacée par un relevé daté de l'API de MITRE (`bench/cwe-mappage.json`). Il a révélé que CWE-613, qu'on prendrait spontanément pour « jeton sans expiration », est **interdit** depuis sa dépréciation |
+| **R14** | **Ce qu'une itération ajoute, elle le déclare pour la suivante.** Un pipeline qui relit sa propre sortie n'a d'autre connaissance que ce que cette sortie déclare : un incrément muet rend l'itération suivante aveugle, et elle refait ce qui existe déjà | Une amélioration déposait `modules/010_litiges.routes.js` et sa migration. Trois conséquences, toutes trouvées par `bench/cycle.js` : rien ne chargeait le module (la ressource répondait 404 pendant que les tests passaient et que la version montait) ; l'application ne déclarait la ressource nulle part, donc l'analyseur du second tour la croyait absente et l'aurait réécrite ; et elle s'annonçait encore en 1.0.0. Le module déclare maintenant sa ressource, le socle la fusionne, l'analyseur lit les modules, et la version suit le paquet |
 
 ---
 
@@ -101,7 +102,7 @@ méthode, en quatre contrôles :
 
 ---
 
-## 6. Avant tout import : les huit bancs
+## 6. Avant tout import : les neuf bancs
 
 | Banc | Ce qu'il prouve | Niveau de preuve |
 |---|---|---|

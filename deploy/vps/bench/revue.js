@@ -14,6 +14,7 @@
 //   node deploy/vps/bench/front.js          # produit front-report.json (navigateur réel)
 //   node deploy/vps/bench/llm.js            # produit llm-report.json (passerelle de modèles)
 //   node deploy/vps/bench/sources.js        # produit sources-report.json (sources officielles)
+//   node deploy/vps/bench/cycle.js          # produit cycle-report.json (v1.0 -> v1.1 -> v1.2)
 //   FORGE_SPECS_DIR=… node .../chaine.js    # produit chaine-report.json
 //   node deploy/vps/bench/revue.js          # réécrit la section mesurée
 // ════════════════════════════════════════════════════════════════════════════
@@ -67,6 +68,7 @@ const chaine = lire('chaine-report.json');
 const front = lire('front-report.json');
 const passerelle = lire('llm-report.json');
 const sources = lire('sources-report.json');
+const cycle = lire('cycle-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -146,6 +148,17 @@ if (sources) {
   bloc += '| Sources officielles — vérifications | ' + (sources.verifications || []).length + ' |\n';
   bloc += '| Sources officielles — en échec | ' + sources.en_echec + ' |\n';
 }
+if (cycle) {
+  const sc = (cycle.scenarios || []).filter(function (s) { return s.chemin; });
+  bloc += '| Cycle d\'amélioration — scénarios (v1.0 → v1.1 → v1.2) | ' + sc.length + ' |\n';
+  bloc += '| Cycle d\'amélioration — données préservées | '
+    + (sc.map(function (s) { return s.scenario + ' ' + (s.donnees_conservees || '-'); }).join(', ') || '—') + ' |\n';
+  bloc += '| Cycle d\'amélioration — vérifications | ' + (cycle.verifications || []).length + ' |\n';
+  bloc += '| Cycle d\'amélioration — en échec | ' + cycle.en_echec + ' |\n';
+  // Un banc qui ne mesure qu'une moitié du sujet doit le dire là où on lit
+  // ses chiffres, pas seulement dans son propre en-tête.
+  bloc += '| Cycle d\'amélioration — périmètre | ' + (cycle.perimetre || 'non précisé') + ' |\n';
+}
 bloc += '\n**Statut de chaque agent, par cas d\'entrée**\n\n';
 bloc += '| Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |\n|---|---|---|---|\n';
 bloc += lignes.join('\n') + '\n';
@@ -202,8 +215,10 @@ console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces
   + (front ? (front.executed === false ? ', interface : BANC NON EXÉCUTÉ (' + (front.reason || '') + ')'
     : ', interface : ' + front.total + ' vérifications, ' + front.echecs + ' en échec') : '')
   + (passerelle ? ', passerelle : ' + (passerelle.verifications || []).length + ' vérifications, ' + passerelle.en_echec + ' en échec' : '')
-  + (sources ? ', sources : ' + (sources.verifications || []).length + ' vérifications, ' + sources.en_echec + ' en échec' : ''));
+  + (sources ? ', sources : ' + (sources.verifications || []).length + ' vérifications, ' + sources.en_echec + ' en échec' : '')
+  + (cycle ? ', cycle : ' + (cycle.verifications || []).length + ' vérifications, ' + cycle.en_echec + ' en échec' : ''));
 process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec)
   || (orch && orch.en_echec) || (chaine && chaine.en_echec)
   || (front && (front.executed === false || front.echecs))
-  || (passerelle && passerelle.en_echec) || (sources && sources.en_echec) ? 1 : 0);
+  || (passerelle && passerelle.en_echec) || (sources && sources.en_echec)
+  || (cycle && cycle.en_echec) ? 1 : 0);
