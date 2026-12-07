@@ -54,7 +54,10 @@ function entitesDeclarees(texte) {
   const re = /(^|[^'’\w])(tables|entit[ée]s|ressources|collections|mod[èe]le de donn[ée]es)\s*(?:de donn[ée]es)?\s*[:=]\s*([^\n.;]{6,300})/gi;
   let m;
   while ((m = re.exec(texte))) {
-    const liste = m[3].split(/[,;]|\bet\b|·/).map(function (x) { return x.trim(); })
+    const liste = m[3].split(/[,;]|\bet\b|·/)
+      // La ponctuation de fin de phrase n'appartient pas au nom de l'entité :
+      // le dernier item d'une énumération la porte presque toujours.
+      .map(function (x) { return x.trim().replace(/[.;,:!?]+$/, '').trim(); })
       // Une entité porte un nom d'un seul mot. « avec le montant » n'en est pas une.
       .filter(function (x) { return /^[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_-]{2,27}$/.test(x); });
     // Trois éléments au moins : deux mots se retrouvent côte à côte par

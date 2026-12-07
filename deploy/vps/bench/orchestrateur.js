@@ -177,7 +177,17 @@ async function jouer(nom) {
   };
 
   const r = await n8n.run(wf,
-    { user_request: 'Une application de gestion de dossiers avec des membres et des pièces justificatives.', project_name: 'BancOrchestrateur' },
+    // « Detect Input » lit `userRequest`, pas `user_request` : ce banc faisait
+    // tourner les 102 nœuds avec une demande VIDE depuis le 4 décembre 2026,
+    // et aucun contrôle ne pouvait le voir puisque tous les agents sont
+    // simulés ici. Trouvé le 7 décembre en les remplaçant par les vrais
+    // (bench/orchestrateur-reel.js). Le câblage qu'il mesure restait valide —
+    // mais il le mesurait sur une entrée que l'Orchestrateur n'a jamais lue.
+    { task_id: 'BANC-ORCH', userRequest: 'Application de gestion de dossiers.\n'
+        + 'Entités : dossiers, membres, pieces.\n'
+        + '- dossiers : reference, objet, statut\n- membres : nom, telephone\n- pieces : dossier, libelle\n'
+        + 'Règles : un dossier sans objet est refusé.',
+      project_name: 'BancOrchestrateur', environment: 'staging' },
     { http: http, helperHttp: async function () { return {}; }, env: { TRIAL_URL: 'http://127.0.0.1:4001', PUBLIC_APP_URL: 'http://127.0.0.1:4099' } });
 
   check(!r.crash, nom + ' : le pipeline s\'exécute sans plantage', r.crash || '');

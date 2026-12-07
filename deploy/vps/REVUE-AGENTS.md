@@ -75,7 +75,12 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Cycle d'amélioration — vérifications | 43 |
 | Cycle d'amélioration — en échec | 0 |
 | Cycle d'amélioration — périmètre | le mécanisme du cycle ; la compréhension de la demande est LLM et n'est pas mesurée |
-| **Total des bancs — vérifications** | **875** |
+| Orchestrateur × agents RÉELS (IV-a) — scénarios | 2 |
+| Orchestrateur × agents réels — agents exécutés pour de vrai | chaine-llm-coupe : 12, spec-inexploitable : 1 |
+| Orchestrateur × agents réels — vérifications | 19 |
+| Orchestrateur × agents réels — en échec | 0 |
+| Orchestrateur × agents réels — périmètre | la jonction Orchestrateur × agents RÉELS ; les chemins LLM des agents ne sont pas exercés (pas IV-b) |
+| **Total des bancs — vérifications** | **894** |
 | **Total des bancs — en échec** | **0** |
 
 **Statut de chaque agent, par cas d'entrée**
@@ -96,7 +101,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | **SAST** | `5.10` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **SCA** | `5.5` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **Secrets** | `5.3` | ok → PASS · fuite → FAIL · vide → ERROR · illisible → ERROR | — |
-| **Spec Linter** | `1.8` | ok → PASS · pauvre → FAIL · scanne → FAIL · colle → FAIL · sans_modele → FAIL · vide → FAIL · illisible → FAIL | — |
+| **Spec Linter** | `1.9` | ok → PASS · pauvre → FAIL · scanne → FAIL · colle → FAIL · sans_modele → FAIL · vide → FAIL · illisible → FAIL | — |
 | **Spec Normalizer** | `1.34` | ok+ok → PASS · ok+down → WARN · ok+garbage → WARN · vide+ok → PASS · illisible+ok → PASS | succès attendu : une spec vide reste acceptée si le LLM répond — le Spec Linter la bloque en amont |
 | **Tests L0** | `1.3` | ok → PASS · vide → FAIL · illisible → FAIL | — |
 | **Version Manager** | `1.2` | ok → PASS · vide → ERROR · illisible → ERROR | — |

@@ -26,11 +26,20 @@ services:
       - TZ=Africa/Porto-Novo
       # Secrets lus par l'agent Knowledge/Memory ($env) :
       - MISTRAL_API_KEY=${MISTRAL_API_KEY}
-      - GROQ_API_KEY=${GROQ_API_KEY}
       - TCHAVI_API_KEY=${TCHAVI_API_KEY}
-      # Failover LLM gratuit des nœuds Retry (Groq par défaut si vide) :
-      - FALLBACK_LLM_URL=${FALLBACK_LLM_URL:-}
-      - FALLBACK_LLM_KEY=${FALLBACK_LLM_KEY:-}
+      # ── Ce que n8n détient encore, et POURQUOI ────────────────────────
+      # La passerelle du panel sert le CHAT, et c'est tout. Deux usages ne
+      # passent pas par elle et gardent donc leur clé ici :
+      #   · MISTRAL_API_KEY — les VECTEURS de la mémoire (embeddings), avec
+      #     repli lexical local si la clé manque ou son quota est épuisé ;
+      #   · TCHAVI_API_KEY  — la lecture d'IMAGE (vision) du nœud
+      #     « Extract Image Text » de l'Orchestrateur.
+      # Mesuré le 7 décembre 2026 : GROQ_API_KEY, FALLBACK_LLM_KEY et
+      # FALLBACK_LLM_URL n'étaient lus par AUCUN workflow — retirés. Dire
+      # « aucune clé ne traverse plus un workflow » était donc trop fort :
+      # c'est vrai des neuf nœuds de chat, faux pour les vecteurs et l'image.
+      # Les deux variables ci-dessous ne portent pas de secret : elles
+      # façonnent le corps envoyé à la passerelle.
       - FALLBACK_LLM_MODEL=${FALLBACK_LLM_MODEL:-}
       - FALLBACK_LLM_MAX_TOKENS=${FALLBACK_LLM_MAX_TOKENS:-}
       - MEMORY_URL=http://forge-memory:4002

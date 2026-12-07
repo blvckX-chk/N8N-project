@@ -15,6 +15,7 @@
 //   node deploy/vps/bench/llm.js            # produit llm-report.json (passerelle de modèles)
 //   node deploy/vps/bench/sources.js        # produit sources-report.json (sources officielles)
 //   node deploy/vps/bench/cycle.js          # produit cycle-report.json (v1.0 -> v1.1 -> v1.2)
+//   node deploy/vps/bench/orchestrateur-reel.js  # IV-a : les 102 noeuds x agents REELS
 //   FORGE_SPECS_DIR=… node .../chaine.js    # produit chaine-report.json
 //   node deploy/vps/bench/revue.js          # réécrit la section mesurée
 // ════════════════════════════════════════════════════════════════════════════
@@ -69,6 +70,7 @@ const front = lire('front-report.json');
 const passerelle = lire('llm-report.json');
 const sources = lire('sources-report.json');
 const cycle = lire('cycle-report.json');
+const orchReel = lire('orchestrateur-reel-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -165,6 +167,16 @@ if (cycle) {
   bloc += '| Cycle d\'amélioration — périmètre | ' + (cycle.perimetre || 'non précisé') + ' |\n';
 }
 
+if (orchReel) {
+  const sc = orchReel.scenarios || [];
+  bloc += '| Orchestrateur × agents RÉELS (IV-a) — scénarios | ' + sc.length + ' |\n';
+  bloc += '| Orchestrateur × agents réels — agents exécutés pour de vrai | '
+    + (sc.map(function (x) { return x.scenario + ' : ' + x.appels; }).join(', ') || '—') + ' |\n';
+  bloc += '| Orchestrateur × agents réels — vérifications | ' + (orchReel.verifications || []).length + ' |\n';
+  bloc += '| Orchestrateur × agents réels — en échec | ' + orchReel.en_echec + ' |\n';
+  bloc += '| Orchestrateur × agents réels — périmètre | ' + (orchReel.perimetre || 'non précisé') + ' |\n';
+}
+
 // ── Le total, calculé ici et nulle part ailleurs ───────────────────────────
 // Il était recopié à la main dans le README, le RUNBOOK et la feuille de
 // route — et il y a dérivé : 845 écrits là où la somme faisait 875. Un
@@ -178,11 +190,12 @@ const total = [
   (front && front.executed !== false) ? (front.total || (front.verifications || []).length) : 0,
   passerelle ? (passerelle.verifications || []).length : 0,
   sources ? (sources.verifications || []).length : 0,
-  cycle ? (cycle.verifications || []).length : 0
+  cycle ? (cycle.verifications || []).length : 0,
+  orchReel ? (orchReel.verifications || []).length : 0
 ].reduce(function (a, b) { return a + b; }, 0);
 const echecs = [apps && apps.cas_en_echec, socle && socle.en_echec, orch && orch.en_echec,
   chaine && chaine.en_echec, front && front.echecs, passerelle && passerelle.en_echec,
-  sources && sources.en_echec, cycle && cycle.en_echec]
+  sources && sources.en_echec, cycle && cycle.en_echec, orchReel && orchReel.en_echec]
   .reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
 bloc += '| **Total des bancs — vérifications** | **' + total + '** |\n';
 bloc += '| **Total des bancs — en échec** | **' + echecs + '** |\n';
@@ -244,9 +257,10 @@ console.log(execs + ' exécutions, ' + plantages + ' plantage(s), ' + fauxSucces
     : ', interface : ' + front.total + ' vérifications, ' + front.echecs + ' en échec') : '')
   + (passerelle ? ', passerelle : ' + (passerelle.verifications || []).length + ' vérifications, ' + passerelle.en_echec + ' en échec' : '')
   + (sources ? ', sources : ' + (sources.verifications || []).length + ' vérifications, ' + sources.en_echec + ' en échec' : '')
-  + (cycle ? ', cycle : ' + (cycle.verifications || []).length + ' vérifications, ' + cycle.en_echec + ' en échec' : ''));
+  + (cycle ? ', cycle : ' + (cycle.verifications || []).length + ' vérifications, ' + cycle.en_echec + ' en échec' : '')
+  + (orchReel ? ', IV-a : ' + (orchReel.verifications || []).length + ' vérifications, ' + orchReel.en_echec + ' en échec' : ''));
 process.exit(plantages || fauxSucces.length || (apps && apps.cas_en_echec) || (socle && socle.en_echec)
   || (orch && orch.en_echec) || (chaine && chaine.en_echec)
   || (front && (front.executed === false || front.echecs))
   || (passerelle && passerelle.en_echec) || (sources && sources.en_echec)
-  || (cycle && cycle.en_echec) ? 1 : 0);
+  || (cycle && cycle.en_echec) || (orchReel && orchReel.en_echec) ? 1 : 0);

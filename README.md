@@ -32,6 +32,7 @@ générateurs qui confient tout au modèle.
 |---|---|
 | comprendre **comment on travaille** ici, avant d'écrire une ligne | [`deploy/vps/REGLES-INGENIERIE.md`](deploy/vps/REGLES-INGENIERIE.md) |
 | **déployer, mettre les clés, lancer les bancs** | [`deploy/vps/RUNBOOK.md`](deploy/vps/RUNBOOK.md) |
+| **mettre les clés dans `.env.vps`**, et savoir laquelle va où | [`deploy/vps/CLES.md`](deploy/vps/CLES.md) |
 | savoir **où en est chaque agent**, avec des chiffres mesurés | [`deploy/vps/REVUE-AGENTS.md`](deploy/vps/REVUE-AGENTS.md) |
 | savoir **ce qui reste à faire**, par priorité | [`deploy/vps/FEUILLE-DE-ROUTE.md`](deploy/vps/FEUILLE-DE-ROUTE.md) |
 | comprendre **pour qui** et **pourquoi** on construit ça | [`deploy/vps/DESIGN-THINKING.md`](deploy/vps/DESIGN-THINKING.md) |
@@ -46,7 +47,7 @@ le matériau de rédaction vivent dans le Drive (document « ARCHIVE — Forge I
 
 ```
 deploy/vps/workflows/     22 workflows n8n — les agents et l'Orchestrateur
-deploy/vps/bench/         les neuf bancs d'épreuve + leurs cas (cases/*.json)
+deploy/vps/bench/         les dix bancs d'épreuve + leurs cas (cases/*.json)
 deploy-service/           service de déploiement + socle d'épreuve (trial.js)
 memory-service/           mémoire vectorielle (RAG)
 pdf-extractor/            extraction PDF / DOCX / image, isolée de n8n (extraction.js : partagé avec les bancs)
@@ -60,7 +61,7 @@ ignoré par git).
 
 ---
 
-## Les neuf bancs
+## Les dix bancs
 
 Rien ne s'importe dans n8n sans être passé par eux. Chacun prouve une chose que les autres ne
 peuvent pas prouver.
@@ -74,6 +75,7 @@ node deploy/vps/bench/front.js                                # l'interface, dan
 node deploy/vps/bench/llm.js                                  # la passerelle de modèles
 node deploy/vps/bench/sources.js                              # les sources officielles du rapport
 node deploy/vps/bench/cycle.js                                # v1.0 → amélioration → v1.1 → v1.2
+node deploy/vps/bench/orchestrateur-reel.js                   # les 102 nœuds × les agents RÉELS
 FORGE_SPECS_DIR=… node deploy/vps/bench/chaine.js             # la chaîne, sur de vrais CDC
 node deploy/vps/bench/revue.js                                # agrège, et échoue s'il reste un échec
 ```
@@ -88,7 +90,7 @@ Au 6 décembre 2026, sur **quatorze cahiers des charges professionnels** passés
 production : **treize lectures sur quatorze couvrent leur document**, treize applications démarrent, passent leurs
 tests et résistent au DAST — et **la quatorzième est refusée avant génération**, parce que son document
 ne déclare aucun modèle de données. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **875 vérifications des bancs, 0 en échec** — total calculé par `revue.js` lui-même, et non recopié : il avait dérivé de trente unités avant qu'on le lui fasse additionner.
+navigateur. **894 vérifications des bancs, 0 en échec** — total calculé par `revue.js` lui-même, et non recopié : il avait dérivé de trente unités avant qu'on le lui fasse additionner.
 
 Une application générée **s'améliore sans perdre ses données** : on demande une ressource ou un
 champ de plus, la v1.1 se redéploie par-dessus la base existante, et chacune des six ressources
@@ -124,9 +126,12 @@ Le choix du moteur de langage se fait dans le panel, onglet **Moteurs** : l'ordr
 bascule automatique quand un gratuit est épuisé, et surtout **quel moteur a réellement répondu**
 par agent — mesuré, pas déduit. Aucune clé de fournisseur ne traverse plus un workflow.
 
-Deux réserves, écrites sans les atténuer : **tout est mesuré LLM coupé** ; et **l'Orchestrateur
-n'a jamais piloté les vrais agents** (la chaîne est prouvée agent par agent, le câblage avec des
-agents simulés). La troisième — « on mesure que l'application marche, pas qu'elle couvre la
+Une réserve reste, écrite sans l'atténuer : **tout est mesuré LLM coupé**. Depuis le 7 décembre,
+en revanche, **l'Orchestrateur pilote les agents réels** : douze d'entre eux, par les 102 nœuds,
+avec leurs contrats de sortie vérifiés sur de vraies réponses. Et cette mesure a établi une
+frontière nette : LLM coupé, la revue qualité ne peut pas s'exécuter, la barrière de sûreté rend
+REWORK, et **la moitié dynamique du pipeline est inatteignable par la chaîne**. C'est exactement
+ce que les clés ouvriront. La troisième — « on mesure que l'application marche, pas qu'elle couvre la
 spécification » — est levée depuis le 6 décembre.
 
 Une limite subsiste, nommée plutôt que tue : sur PickUp, les « ressources » retenues viennent de
