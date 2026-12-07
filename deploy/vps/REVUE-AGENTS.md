@@ -64,7 +64,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Interface — cas ouverts dans un vrai navigateur (chromium (playwright)) | 7 |
 | Interface — vérifications | 154 |
 | Interface — en échec | 0 |
-| Passerelle de modèles — vérifications | 18 |
+| Passerelle de modèles — vérifications | 26 |
 | Passerelle de modèles — en échec | 0 |
 | Sources officielles — URL citées par le rapport | 55 |
 | Sources officielles — disponibilité vérifiée en direct | oui (HTTP 200 sur chaque URL) |
@@ -76,11 +76,11 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Cycle d'amélioration — en échec | 0 |
 | Cycle d'amélioration — périmètre | le mécanisme du cycle ; la compréhension de la demande est LLM et n'est pas mesurée |
 | Orchestrateur × agents RÉELS (IV-a) — scénarios | 2 |
-| Orchestrateur × agents réels — agents exécutés pour de vrai | chaine-llm-coupe : 12, spec-inexploitable : 1 |
+| Orchestrateur × agents réels — agents exécutés pour de vrai | chaine-complete : 12, spec-inexploitable : 1 |
 | Orchestrateur × agents réels — vérifications | 19 |
 | Orchestrateur × agents réels — en échec | 0 |
 | Orchestrateur × agents réels — périmètre | la jonction Orchestrateur × agents RÉELS ; les chemins LLM des agents ne sont pas exercés (pas IV-b) |
-| **Total des bancs — vérifications** | **894** |
+| **Total des bancs — vérifications** | **902** |
 | **Total des bancs — en échec** | **0** |
 
 **Statut de chaque agent, par cas d'entrée**

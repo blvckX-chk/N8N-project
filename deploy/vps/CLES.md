@@ -162,7 +162,116 @@ journal les distingue. Le plus simple reste l'écran : **panel, onglet
 
 ---
 
-## 5. Ce qu'il ne faut pas faire
+## 5. Valider, dans cet ordre
+
+Quatre étapes, de la moins coûteuse à la plus concluante. **Chacune répond à une
+question différente** : ne sautez pas la 2, c'est la seule qui distingue « la clé
+est là » de « la clé marche ».
+
+### Étape 1 — Les clés sont-elles vues ?
+
+```bash
+cd /root/infra/forge-ia
+docker compose -f docker-compose.vps.yml --env-file .env.vps up -d
+docker exec forge-panel wget -qO- http://127.0.0.1:3001/llm/etat
+```
+
+Lisez `moteurs[].configure` : `true` pour chacune de vos quatre clés. Un
+`false` inattendu veut dire que la variable n'est pas arrivée dans le
+conteneur — vérifiez son orthographe exacte dans le tableau du §2, puis
+`grep -nE '^\s*#|\s=|=\s' .env.vps` (doit ne rien afficher).
+
+Aucune valeur de clé n'est jamais renvoyée par cette commande.
+
+### Étape 2 — Les clés RÉPONDENT-elles ? (la seule qui tranche)
+
+« Configuré » n'est pas « répond ». Une clé périmée, un quota déjà épuisé, un
+modèle renommé par le fournisseur : rien de cela ne se voit à l'étape 1.
+
+```bash
+docker exec forge-panel wget -qO- \
+  --header="X-Forge-Token: $LLM_GATEWAY_TOKEN" \
+  http://127.0.0.1:3001/llm/epreuve
+```
+
+Une question minuscule — huit jetons au plus — est envoyée à **chaque moteur
+gratuit configuré**. Les moteurs **payants sont écartés** : éprouver des clés
+ne doit pas coûter d'argent sans qu'on l'ait demandé. Pour les inclure :
+`.../llm/epreuve?payants=1`.
+
+Lisez d'abord `repondent` : c'est le nombre de moteurs qui ont **réellement**
+répondu, à ne pas confondre avec `configures`. Puis, moteur par moteur :
+
+| Ce que vous lisez | Ce que cela veut dire | Quoi faire |
+|---|---|---|
+| `ok: true` avec un `extrait` | la clé marche | rien |
+| `quota atteint` | la clé est bonne, le quota du jour est épuisé | attendre, ou s'appuyer sur un autre moteur |
+| `clé refusée` | clé fausse, révoquée, ou copiée avec une espace | la régénérer chez le fournisseur |
+| `crédits épuisés` | compte à recharger | — |
+| `requête refusée (400)` | **notre faute** : le modèle n'existe plus chez ce fournisseur | forcer un modèle (`<MOTEUR>_MODEL_RAPIDE=…`) |
+| `injoignable` | réseau, DNS, ou pare-feu du VPS | vérifier la sortie HTTPS du VPS |
+| `non configuré` | la variable n'est pas arrivée | revoir l'étape 1 |
+
+Cette épreuve **n'est pas consignée** au journal des appels : elle ne doit pas
+fausser la mesure « quel moteur a servi quel agent ».
+
+### Étape 3 — Le pipeline va-t-il plus loin qu'avant ? (le pas IV-b)
+
+C'est la validation qui compte : les clés sont là pour que les agents à modèle
+tournent enfin.
+
+```bash
+cd /root/infra/forge-ia
+FORGE_LLM_GATEWAY=http://127.0.0.1:3001/llm/chat \
+FORGE_LLM_TOKEN="$LLM_GATEWAY_TOKEN" \
+  node deploy/vps/bench/orchestrateur-reel.js
+```
+
+> Si le panel tourne dans Docker et le banc sur l'hôte, remplacez l'adresse par
+> celle du conteneur : `http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' forge-panel):3001/llm/chat`.
+
+Ce que vous devez voir changer, par rapport au même banc sans la variable :
+
+| | LLM coupé (IV-a) | LLM branché (IV-b) |
+|---|---|---|
+| Agents réellement exécutés | **12** | **21** |
+| Revue qualité (QA) | `ERROR`, déclaré | `PASS` |
+| Barrière de sûreté | `REWORK` | `CONTINUE` |
+| Déploiement d'épreuve, DAST, supervision | jamais atteints | atteints |
+| Décision finale | aucune | rendue, avec son niveau de preuve |
+
+**Le passage de 12 à 21 agents est la preuve que vos clés servent.** S'il
+reste à 12, lisez le statut de la QA dans la ligne « agents réellement
+exécutés » : s'il est `ERROR`, la passerelle n'a pas été atteinte — revenez à
+l'étape 2.
+
+Ce chemin a été éprouvé ici contre une **fausse passerelle**, avant toute clé :
+il ne s'exécute donc pas pour la première fois chez vous. Il y a trouvé un
+défaut réel — un nœud de l'Orchestrateur qui plantait, et le webhook ne
+répondait jamais — corrigé en 6.34.
+
+### Étape 4 — Qui a réellement répondu ?
+
+```bash
+docker exec forge-panel wget -qO- \
+  --user="$FORGE_USER" --password="$FORGE_PASS" \
+  http://127.0.0.1:3000/api/llm/journal
+```
+
+Un agent servi par le secours gratuit et un agent servi par le moteur payant
+rendent la même sortie : seul ce journal les distingue. Le panel, onglet
+**Moteurs**, montre la même chose, et c'est là qu'on change l'ordre d'essai.
+
+### Et pour une génération complète
+
+Soumettez un cahier des charges par le panel. Le livrable doit contenir
+`PREUVES.md`, et sa ligne de verdict doit dire **« Prouvé par exécution »** —
+c'est le signe que le déploiement d'épreuve, les tests et le DAST ont tourné,
+ce qui est impossible sans les clés.
+
+---
+
+## 6. Ce qu'il ne faut pas faire
 
 - **Ne jamais committer `.env.vps`**, ni le coller dans une conversation. Pour
   partager la *structure*, partagez ce document.
@@ -175,7 +284,7 @@ journal les distingue. Le plus simple reste l'écran : **panel, onglet
 
 ---
 
-## 6. Et sans aucune clé ?
+## 7. Et sans aucune clé ?
 
 Forge **tourne**, et c'est ainsi que les neuf bancs la mesurent : chaque appel
 de modèle y est délibérément remplacé par une erreur. Les agents se dégradent

@@ -80,6 +80,10 @@ app.get('/api/progress/:taskId', (req, res) => res.json(telemetry.getProgress(St
 // journal des appels, jamais déduit de la configuration.
 app.get('/api/llm/etat', (req, res) => { try { res.json(llm.etat()); } catch (e) { res.status(500).json({ error: String(e.message) }); } });
 app.get('/api/llm/journal', (req, res) => { try { res.json({ appels: llm.journal(req.query.n) }); } catch (e) { res.status(500).json({ error: String(e.message) }); } });
+app.get('/api/llm/epreuve', async (req, res) => {
+  try { res.json(await llm.epreuve({ payants: req.query.payants, profil: req.query.profil })); }
+  catch (e) { res.status(500).json({ error: String(e.message) }); }
+});
 app.post('/api/llm/ordre', (req, res) => {
   try { res.json({ ok: true, config: llm.ecrireConfig((req.body || {}).ordre) }); }
   catch (e) { res.status(400).json({ ok: false, error: String(e.message) }); }
@@ -531,4 +535,22 @@ tapp.post('/llm/chat', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, erreur: String(e.message) }); }
 });
 tapp.get('/llm/etat', (req, res) => { try { res.json(llm.etat()); } catch (e) { res.status(500).json({ erreur: String(e.message) }); } });
+
+// ── L'épreuve des moteurs : « configuré » n'est pas « répond » ─────────────
+// `/llm/etat` dit qu'une clé est présente. Seul un appel dit qu'elle marche :
+// une clé périmée, un quota déjà épuisé ou un modèle renommé par le
+// fournisseur ne se voient pas autrement. Les moteurs PAYANTS sont écartés
+// par défaut — éprouver des clés ne doit pas coûter d'argent sans qu'on l'ait
+// demandé ; `?payants=1` les inclut.
+// Même jeton que les complétions : sans cela, quiconque atteint le réseau
+// interne pourrait faire consommer des quotas.
+tapp.get('/llm/epreuve', async (req, res) => {
+  if (LLM_TOKEN && String(req.get('X-Forge-Token') || '') !== LLM_TOKEN) {
+    return res.status(401).json({ ok: false, erreur: 'jeton de passerelle invalide' });
+  }
+  try {
+    res.json(await llm.epreuve({ payants: req.query.payants, profil: req.query.profil,
+      timeout_ms: req.query.timeout_ms }));
+  } catch (e) { res.status(500).json({ erreur: String(e.message) }); }
+});
 tapp.listen(TELEMETRY_PORT, () => console.log('📡 Télémétrie LLM (interne) sur le port ' + TELEMETRY_PORT));

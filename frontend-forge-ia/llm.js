@@ -342,10 +342,87 @@ function etat() {
     par_agent: parAgent, appels_consignes: j.length
   };
 }
+// ── L'épreuve : chaque moteur configuré répond-il VRAIMENT ? ───────────────
+// `etat()` dit quels moteurs sont CONFIGURABLES — une clé est présente, une
+// URL existe. Ce n'est pas la même chose que « répond ». Une clé périmée, un
+// quota déjà épuisé, un modèle renommé par le fournisseur : tout cela se voit
+// seulement en appelant. Cette fonction appelle, une fois par moteur, avec la
+// plus petite question possible.
+//
+// Deux précautions qui comptent :
+//   · les moteurs PAYANTS sont écartés par défaut. Éprouver une clé ne doit
+//     pas coûter d'argent à l'insu de celui qui éprouve.
+//   · le plafond de jetons est écrasé à une valeur minuscule, quoi que dise
+//     LLM_MAX_TOKENS : on veut une preuve de vie, pas une complétion.
+//
+// L'épreuve n'est PAS consignée dans le journal des appels : elle n'est pas
+// un appel d'agent, et la mêler aux mesures de « quel moteur a servi quel
+// agent » rendrait ces mesures fausses.
+async function epreuve(options) {
+  const o = options || {};
+  const avecPayants = o.payants === true || String(o.payants) === '1';
+  const profil = PROFILS.indexOf(String(o.profil)) >= 0 ? String(o.profil) : 'rapide';
+  const timeoutMs = Math.min(Math.max(parseInt(o.timeout_ms, 10) || 30000, 3000), 120000);
+  const corps = {
+    messages: [{ role: 'user', content: 'Reponds exactement: OK' }],
+    max_tokens: 8, temperature: 0
+  };
+  const resultats = [];
+  // Un diagnostic doit parler de TOUS les moteurs du registre, pas seulement
+  // de ceux retenus dans l'ordre d'essai : on veut savoir qu'un moteur n'est
+  // pas configuré, et pourquoi. On suit l'ordre choisi quand il existe, puis
+  // on ajoute les autres — l'épreuve ne dépend ainsi d'aucune configuration.
+  const ordreCfg = lireConfig().ordre;
+  const ids = ordreCfg.slice();
+  MOTEURS.forEach(function (m) { if (ids.indexOf(m.id) < 0) ids.push(m.id); });
+  for (const id of ids) {
+    const m = MOTEURS.filter(function (x) { return x.id === id; })[0];
+    if (!m) continue;
+    const base = { id: m.id, libelle: m.libelle, payant: !!m.payant,
+      configure: configurable(m), modele: (m.modeles() || {})[profil] || null };
+    if (!base.configure) {
+      resultats.push(Object.assign(base, { ok: false, eprouve: false,
+        raison: 'non configuré : ' + m.cleEnv + ' absente' + (m.url() ? '' : ' et URL absente') }));
+      continue;
+    }
+    if (m.payant && !avecPayants) {
+      resultats.push(Object.assign(base, { ok: false, eprouve: false,
+        raison: 'moteur payant : non éprouvé par défaut (ajouter payants=1 pour le faire)' }));
+      continue;
+    }
+    const t0 = Date.now();
+    let r;
+    try { r = await unAppel(m, profil, corps, timeoutMs); }
+    catch (e) { r = { ok: false, http: 0, message: String(e && e.message) }; }
+    const ms = Date.now() - t0;
+    if (r && r.ok) {
+      const contenu = (((r.reponse || {}).choices || [])[0] || {}).message || {};
+      resultats.push(Object.assign(base, { ok: true, eprouve: true, ms: ms,
+        jetons: ((r.reponse || {}).usage || {}).total_tokens || null,
+        extrait: String(contenu.content == null ? '' : contenu.content).slice(0, 40) }));
+    } else {
+      const c = classer(r && r.http, r && r.message);
+      resultats.push(Object.assign(base, { ok: false, eprouve: true, ms: ms,
+        raison: c.raison, notre_faute: !!c.notre_faute }));
+    }
+  }
+  const eprouves = resultats.filter(function (x) { return x.eprouve; });
+  return {
+    date: new Date().toISOString(), profil: profil, payants_inclus: avecPayants,
+    // Le chiffre qui compte : combien de moteurs ont RÉPONDU, pas combien
+    // sont configurés.
+    repondent: eprouves.filter(function (x) { return x.ok; }).length,
+    eprouves: eprouves.length,
+    configures: resultats.filter(function (x) { return x.configure; }).length,
+    moteurs: resultats
+  };
+}
+
 function journal(n) {
   const k = Math.min(Math.max(parseInt(n, 10) || 50, 1), JOURNAL_MAX);
   return lireJournal().slice(0, k);
 }
 
-module.exports = { chat, etat, journal, ecrireConfig, lireConfig, viderJournalSurDisque,
+module.exports = {
+  epreuve, chat, etat, journal, ecrireConfig, lireConfig, viderJournalSurDisque,
   MOTEURS, PROFILS, _classer: classer, _ordreParDefaut: ordreParDefaut };

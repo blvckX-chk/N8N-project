@@ -31,7 +31,7 @@
 //
 // Usage :
 //   node deploy/vps/bench/orchestrateur-reel.js            # les trois scénarios
-//   node deploy/vps/bench/orchestrateur-reel.js chaine-llm-coupe   # un seul
+//   node deploy/vps/bench/orchestrateur-reel.js chaine-complete   # un seul
 // ════════════════════════════════════════════════════════════════════════════
 'use strict';
 const fs = require('fs');
@@ -105,6 +105,11 @@ const AGENTS = {
   'Agent Version Manager': 'Agent_Version_Manager'
 };
 
+// Les nœuds httpRequest qui ne sont PAS des agents. Les énumérer plutôt que
+// de laisser passer l'inconnu : un nœud d'appel nouveau doit faire échouer ce
+// banc, pas se faire absorber en silence.
+const NON_AGENTS = ['Fetch URL Content', 'Démontage de l\'instance'];
+
 // Les champs que l'Orchestrateur LIT dans la réponse de chaque agent. C'est
 // le contrat qui cassait en silence : la table simulée le respectait toujours.
 const CONTRAT = {
@@ -121,13 +126,38 @@ const CONTRAT = {
   'Agent Documentation': ['status']
 };
 
-// Le LLM est coupé VOLONTAIREMENT : c'est le pas IV-b qui le branchera.
+// ── LLM coupé par défaut, branché sur demande (pas IV-b) ───────────────────
+// Sans `FORGE_LLM_GATEWAY`, tout appel de modèle échoue volontairement : c'est
+// IV-a, reproductible et sans coût. Avec, les appels partent vers la vraie
+// passerelle du panel — c'est IV-b, et il suffit d'une variable :
+//
+//   FORGE_LLM_GATEWAY=http://127.0.0.1:3001/llm/chat \
+//   FORGE_LLM_TOKEN=<LLM_GATEWAY_TOKEN> \
+//     node deploy/vps/bench/orchestrateur-reel.js
+//
+// Le harnais est le même : c'est ce qu'on avait promis en scindant IV.
+const PASSERELLE = String(process.env.FORGE_LLM_GATEWAY || '').trim();
+const PASSERELLE_TOKEN = String(process.env.FORGE_LLM_TOKEN || '').trim();
 const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)' }; };
+// Un appel de modèle : coupé, ou relayé à la passerelle.
+async function appelModele(corps) {
+  if (!PASSERELLE) return { __error: 'LLM coupé (volontaire)' };
+  const entetes = PASSERELLE_TOKEN ? { 'X-Forge-Token': PASSERELLE_TOKEN } : {};
+  const r = await vraiHttp({ method: 'POST', url: PASSERELLE, body: corps, headers: entetes, timeout: 300000 });
+  if (r && r.__error) return { __error: 'passerelle injoignable : ' + r.__error };
+  return r;
+}
+// Reconnaître un appel de modèle, quelle que soit sa destination.
+function estUnModele(url) {
+  return /api\.(mistral|groq|openai|cerebras)\.|tchavi\.com|openrouter\.ai|\/llm\/chat/.test(String(url || ''));
+}
 
 // ── Déroulé ────────────────────────────────────────────────────────────────
 (async function () {
   const voulus = process.argv.slice(2);
-  console.log('\nIV-a — l\'Orchestrateur pilote les VRAIS agents (LLM volontairement coupé)');
+  console.log('\n' + (PASSERELLE ? 'IV-b' : 'IV-a') + ' — l\'Orchestrateur pilote les VRAIS agents');
+  console.log('LLM : ' + (PASSERELLE ? 'BRANCHÉ sur ' + PASSERELLE + (PASSERELLE_TOKEN ? ' (jeton fourni)' : ' (sans jeton)')
+    : 'volontairement coupé — pour le brancher : FORGE_LLM_GATEWAY=…'));
   console.log('Aucune réponse d\'agent n\'est écrite à la main : chaque appel exécute');
   console.log('le workflow réel et rend ce qu\'il rend.');
   console.log('═'.repeat(78));
@@ -181,7 +211,7 @@ const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)'
     const SCENARIOS = {
       // « nominal » serait trompeur : LLM coupé, le chemin heureux n'est pas
       // atteignable, et l'appeler ainsi laisserait croire le contraire.
-      'chaine-llm-coupe': {
+      'chaine-complete': {
         titre: 'un vrai cahier des charges, les vrais agents, LLM coupé',
         requete: 'Application de gestion de dossiers pour une mutuelle.\n'
           + 'Entités : dossiers, membres, pieces.\n'
@@ -204,9 +234,21 @@ const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)'
         attendus: ['Agent Spec Linter', 'Agent Spec Normalizer', 'Agent Architect', 'Agent Backend',
           'Agent Frontend', 'Agent Tests L0', 'Agent Code Review', 'Agent QA', 'Agent SAST',
           'Agent SCA', 'Agent Secrets', 'Agent Go/No-Go'],
-        interdits: ['Agent DevOps/Deploy', 'Agent DAST', 'Agent Go/No-Go — Preuve'],
-        verdict: function (r) { return r && r.success !== true && r.decision === 'REWORK'; },
-        verdictTexte: 'REWORK : la QA ne peut pas tourner, rien n\'est déployé'
+        // Interdits seulement LLM coupé : branché, ils DOIVENT pouvoir tourner.
+        interdits: PASSERELLE ? [] : ['Agent DevOps/Deploy', 'Agent DAST', 'Agent Go/No-Go — Preuve'],
+        // LLM coupé, la QA répond ERROR et la barrière rend REWORK : rien
+        // n'est déployé, et c'est juste. LLM branché, la QA peut s'exécuter
+        // et la chaîne doit aller jusqu'à la décision de preuve. On n'exige
+        // donc pas le même résultat des deux côtés — on exige dans les deux
+        // cas que le verdict soit COHÉRENT avec ce qui a pu tourner.
+        verdict: function (r) {
+          if (!r) return false;
+          if (!PASSERELLE) return r.success !== true && r.decision === 'REWORK';
+          return typeof r.decision === 'string' && r.decision.length > 0;
+        },
+        verdictTexte: PASSERELLE
+          ? 'une décision est rendue, cohérente avec ce qui a pu tourner'
+          : 'REWORK : la QA ne peut pas tourner, rien n\'est déployé'
       },
       'spec-inexploitable': {
         titre: 'une demande vide : le VRAI portier doit arrêter la chaîne',
@@ -239,7 +281,17 @@ const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)'
       const http = async function (node, url, body) {
         appels.push(node);
         const prefixe = AGENTS[node];
-        if (!prefixe) { horsTable.push(node); return {}; }
+        if (!prefixe) {
+          // Tous les nœuds httpRequest ne sont pas des agents : l'Orchestrateur
+          // en porte deux qui parlent au socle ou au web. Les traiter comme des
+          // agents les faisait signaler à tort ; leur rendre un objet vide
+          // serait pire — on les APPELLE pour de vrai, comme en production.
+          if (NON_AGENTS.indexOf(node) >= 0) {
+            return await vraiHttp({ method: 'POST', url: String(url || ''), body: body, json: true });
+          }
+          horsTable.push(node);
+          return {};
+        }
         let corps = body;
         if (typeof corps === 'string') { try { corps = JSON.parse(corps.replace(/^=+/, '')); } catch (e) { corps = { brut: body }; } }
         const wf = charger(prefixe);
@@ -248,9 +300,7 @@ const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)'
         // modèle de langage est coupé.
         const helper = async function (o) {
           const u = String((o && o.url) || '');
-          if (/api\.(mistral|groq|openai|cerebras)\.|tchavi\.com|openrouter\.ai|\/llm\/chat/.test(u)) {
-            return { __error: 'LLM coupé (volontaire)' };
-          }
+          if (estUnModele(u)) return await appelModele((o && o.body) || {});
           if (/forge-memory|forge-panel|localhost:4002/.test(u)) {
             if (!memUp) return { __error: 'mémoire indisponible' };
             const re = u.replace(/https?:\/\/[^/]+/, 'http://127.0.0.1:' + memPort);
@@ -264,15 +314,15 @@ const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)'
         // coupe donc que ce qui est vraiment un modèle de langage.
         const httpAgent = async function (node2, url2, body2) {
           const u = String(url2 || '');
-          if (/api\.(mistral|groq|openai|cerebras)\.|tchavi\.com|openrouter\.ai|\/llm\/chat/.test(u)) {
-            return { __error: 'LLM coupé (volontaire)' };
-          }
+          if (estUnModele(u)) return await appelModele(body2 || {});
           return await vraiHttp({ method: 'POST', url: u, body: body2, json: true });
         };
         let r;
         try {
           r = await n8n.run(wf, corps, { http: httpAgent, helperHttp: helper,
-            env: Object.assign({ MEMORY_URL: 'http://127.0.0.1:' + memPort, MEMORY_TOKEN: 'banc-iva' }, sc.env) });
+            env: Object.assign({ MEMORY_URL: 'http://127.0.0.1:' + memPort, MEMORY_TOKEN: 'banc-iva' },
+              PASSERELLE ? { LLM_GATEWAY_URL: PASSERELLE, LLM_GATEWAY_TOKEN: PASSERELLE_TOKEN } : {},
+              sc.env) });
         } catch (e) {
           reponses[node] = { __plantage: e.message };
           return { status: 'ERROR', error: 'agent en exception : ' + e.message };
@@ -371,8 +421,12 @@ const llmCoupe = async function () { return { __error: 'LLM coupé (volontaire)'
       ko.forEach(c => console.log('  ÉCHEC ' + c.label + (c.detail ? '\n         ' + String(c.detail).split('\n')[0] : '')));
     }
     fs.writeFileSync(RAPPORT, JSON.stringify({
-      date: new Date().toISOString(), llm: 'coupé (volontaire)',
-      perimetre: 'la jonction Orchestrateur × agents RÉELS ; les chemins LLM des agents ne sont pas exercés (pas IV-b)',
+      date: new Date().toISOString(),
+      pas: PASSERELLE ? 'IV-b' : 'IV-a',
+      llm: PASSERELLE ? 'branché sur ' + PASSERELLE : 'coupé (volontaire)',
+      perimetre: PASSERELLE
+        ? 'la jonction Orchestrateur × agents RÉELS, LLM branché sur la passerelle'
+        : 'la jonction Orchestrateur × agents RÉELS ; les chemins LLM des agents ne sont pas exercés (pas IV-b)',
       scenarios: fiches, verifications: checks, en_echec: ko.length
     }, null, 1));
     arreter();

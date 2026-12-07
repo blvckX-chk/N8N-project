@@ -208,6 +208,61 @@ function ecouter(f) {
       'chaque moteur reçoit SA clé',
       String(bon.recu[bon.recu.length - 1].headers.authorization || '(absente)').replace(/cle-de-banc-/, 'cle-de-banc-'));
 
+    // ── 11. L'épreuve des moteurs : « configuré » n'est pas « répond » ────
+    // Le registre dit qu'une clé est présente ; seul un appel dit qu'elle
+    // marche. On éprouve donc l'épreuve elle-même, contre les mêmes faux
+    // fournisseurs : un bon, un à quota atteint, un en panne, un payant.
+    // Les contrôles qui suivent ne doivent dépendre d'AUCUN état laissé par
+    // les scénarios précédents : ils ont remanié l'ordre des moteurs et
+    // rempli les listes de requêtes reçues. L'épreuve parle de TOUS les
+    // moteurs du registre, quel que soit l'ordre, et on compte les requêtes
+    // À PARTIR DE MAINTENANT.
+    const avantJournal = llm.journal(500).length;
+    const avantPayant = panne.recu.length;
+    const avantBon = bon.recu.length;
+    const ep = await llm.epreuve({ timeout_ms: 5000 });
+    const parId = {};
+    (ep.moteurs || []).forEach(function (m) { parId[m.id] = m; });
+
+    check(parId.cerebras && parId.cerebras.ok === true,
+      'l\'épreuve voit répondre le moteur qui répond',
+      parId.cerebras ? ('cerebras : ok en ' + parId.cerebras.ms + ' ms, extrait « ' + parId.cerebras.extrait + ' »') : 'cerebras absent du rapport');
+
+    check(parId.groq && parId.groq.ok === false && /quota/i.test(String(parId.groq.raison)),
+      'l\'épreuve nomme la cause d\'un refus au lieu d\'un échec muet',
+      parId.groq ? ('groq : ' + parId.groq.raison) : 'groq absent');
+
+    // Un moteur payant ne doit pas être appelé sans qu'on l'ait demandé :
+    // éprouver des clés ne doit pas coûter d'argent à l'insu de l'opérateur.
+    check(parId.tchavi && parId.tchavi.eprouve === false && /payant/i.test(String(parId.tchavi.raison)),
+      'un moteur PAYANT n\'est pas appelé par défaut',
+      parId.tchavi ? ('tchavi : ' + parId.tchavi.raison) : 'tchavi absent');
+    check(panne.recu.length === avantPayant,
+      'le faux fournisseur payant n\'a reçu aucune requête de l\'épreuve',
+      (panne.recu.length - avantPayant) + ' requête(s) reçue(s) pendant l\'épreuve');
+
+    // Un moteur sans clé est DÉCLARÉ non configuré, et jamais appelé.
+    const nonConfig = (ep.moteurs || []).filter(function (m) { return m.configure === false; });
+    check(nonConfig.length >= 1 && nonConfig.every(function (m) { return m.eprouve === false && /non configur/i.test(String(m.raison)); }),
+      'un moteur sans clé est déclaré non configuré, et non appelé',
+      nonConfig.map(function (m) { return m.id; }).join(', ') || 'aucun');
+
+    check(typeof ep.repondent === 'number' && ep.repondent === (ep.moteurs || []).filter(function (m) { return m.ok; }).length,
+      'l\'épreuve compte ceux qui RÉPONDENT, pas ceux qui sont configurés',
+      ep.repondent + ' répond(ent) sur ' + ep.eprouves + ' éprouvé(s), ' + ep.configures + ' configuré(s)');
+
+    // Le plafond de jetons de l'épreuve est minuscule, quoi que dise
+    // LLM_MAX_TOKENS : on veut une preuve de vie, pas une complétion.
+    const dernierEp = bon.recu.length > avantBon ? bon.recu[bon.recu.length - 1] : null;
+    check(dernierEp && Number((dernierEp.corps || {}).max_tokens) <= 8,
+      'l\'épreuve demande huit jetons au plus, quel que soit LLM_MAX_TOKENS',
+      dernierEp ? ('max_tokens = ' + (dernierEp.corps || {}).max_tokens) : 'aucune requête reçue pendant l\'épreuve');
+
+    // Elle ne doit pas polluer la mesure « quel moteur a servi quel agent ».
+    check(llm.journal(500).length === avantJournal,
+      'l\'épreuve n\'est pas consignée au journal des appels d\'agents',
+      'journal : ' + avantJournal + ' avant, ' + llm.journal(500).length + ' après');
+
     llm.viderJournalSurDisque();
     const relu = JSON.parse(fs.readFileSync(path.join(dir, 'llm-journal.json'), 'utf8'));
     check(Array.isArray(relu) && relu.length >= 7,
