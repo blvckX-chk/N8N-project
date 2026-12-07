@@ -188,21 +188,46 @@ cd /root/infra/forge-ia
 git pull origin claude/forge-ia-system-twbfql
 
 # Contrôle AVANT de construire : chaque service embarque-t-il ce qu'il exige ?
+# Ce banc IMPRIME AUSSI la commande de reconstruction, avec les noms de
+# services tirés du compose — ne les recopiez pas d'ici, prenez les siens.
 node deploy/vps/bench/images.js          # doit afficher « 0 en échec »
+```
 
-# Reconstruire les deux services dont le code a changé, puis redémarrer
+Puis **copiez la commande qu'il affiche**. Au 7 décembre 2026 elle vaut :
+
+```bash
 docker compose -f docker-compose.vps.yml --env-file .env.vps \
-  build forge-panel pdf-extractor
+  build forge-memory forge-extractor forge-semgrep forge-deploy forge-panel
 docker compose -f docker-compose.vps.yml --env-file .env.vps up -d
+```
+
+> **Pourquoi ne pas nommer soi-même les services.** Le 7 décembre, j'ai écrit
+> `build forge-panel pdf-extractor` dans cette procédure : le service
+> s'appelle **`forge-extractor`**. Compose échoue sur un nom inconnu et
+> **ne construit RIEN** — pas même le service correctement nommé — puis
+> `up -d` redémarre les anciennes images sans rien dire. Deux validations
+> blanches de suite. Le banc tire désormais ces noms du compose ; c'est lui
+> qui fait foi, pas ce document.
+
+Vérifier que la construction a bien eu lieu, et pas servi un cache :
+
+```bash
+docker compose -f docker-compose.vps.yml --env-file .env.vps \
+  build forge-panel 2>&1 | tail -3        # doit se terminer sans erreur
+docker exec forge-panel ls -1 /app        # doit lister llm.js
+docker exec forge-extractor ls -1 /app    # doit lister extraction.js et lisibilite.js
 ```
 
 Vérifier que le panel a bien redémarré avec le nouveau code :
 
 ```bash
-docker logs --tail 5 forge-panel     # doit montrer « Télémétrie LLM (interne) sur le port 3001 »
+docker logs forge-panel 2>&1 | grep -i "lémétrie\|Telemetrie\|3001"
 ```
 
-Si ce message n'apparaît pas, le conteneur tourne encore sur l'ancienne image.
+Vous devez voir « Télémétrie LLM (interne) sur le port 3001 ». Si rien ne
+sort, le conteneur tourne encore sur l'ancienne image : la construction n'a
+pas eu lieu. Le test le plus direct reste `docker exec forge-panel ls -1 /app`
+— si `llm.js` n'y est pas, l'image est l'ancienne.
 
 > **Comment lire une erreur à l'étape 1 ou 2 :**
 > `404` = l'image ne contient pas la passerelle → revenez ici.

@@ -80,11 +80,11 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Orchestrateur × agents réels — vérifications | 19 |
 | Orchestrateur × agents réels — en échec | 0 |
 | Orchestrateur × agents réels — périmètre | la jonction Orchestrateur × agents RÉELS ; les chemins LLM des agents ne sont pas exercés (pas IV-b) |
-| Images — services contrôlés | 4 |
+| Images — services contrôlés | 5 |
 | Images — fichiers exigés mais non copiés | 0 |
-| Images — vérifications | 13 |
+| Images — vérifications | 17 |
 | Images — en échec | 0 |
-| **Total des bancs — vérifications** | **915** |
+| **Total des bancs — vérifications** | **919** |
 | **Total des bancs — en échec** | **0** |
 
 **Statut de chaque agent, par cas d'entrée**
