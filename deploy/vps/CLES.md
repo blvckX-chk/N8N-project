@@ -345,6 +345,15 @@ docker compose -f docker-compose.vps.yml --env-file .env.vps up -d forge-panel
 
 Enfin reprenez l'étape 2 : `repondent` doit avoir augmenté.
 
+**Lisez `servis`, pas le JSON entier.** Pour voir la liste complète d'un
+moteur, prenez `?tout=1` et lisez le champ `servis` **de ce moteur**. Ne
+filtrez pas la réponse entière avec `grep` : elle contient aussi les noms que
+vous avez configurés, dans `profils.<profil>.nom`. Le 7 décembre, un
+`grep ':free'` sur toute la réponse a fait réapparaître un nom périmé — celui
+du registre, pas celui du fournisseur. **Un nom qu'on a écrit soi-même ne
+confirme rien.** Le seul champ qui tranche est `connu`, calculé contre la
+liste servie.
+
 **Le dernier choix reste le vôtre.** Les candidats viennent de la liste du
 fournisseur et les familles non conversationnelles sont écartées par leur
 nom — mais une proximité de nom ne sait rien d'une capacité. Au premier essai
