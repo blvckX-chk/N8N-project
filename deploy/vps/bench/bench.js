@@ -111,6 +111,32 @@ const AGENTS = {
       report[label].runs.push({ cas: cname, llm: mname, crash: r.crash || null, agent: j.agent || null, _version: j._version || null, status: j.status || j.verdict || j.decision || j.operation || null, score: j.global_score != null ? j.global_score : null, degraded: j.degraded || j._llm_fallback || null, cles: Object.keys(j).slice(0, 14).join(','), fin: r.trace.slice(-2).join(' > '), apercu: JSON.stringify(j).slice(0, 160) });
     }
   }
+  // ── R6 : la version annoncée doit être celle du nom du workflow ─────────
+  // La revue affirmait « 0 » sur cette mesure depuis le 24 novembre. Le
+  // 7 décembre 2026, SIX agents annonçaient une version fausse — dont le
+  // Backend, qui se présentait en 6.53 sous le nom « V6.58 ». Personne ne
+  // l'avait vu parce que le banc IMPRIMAIT la version sans jamais échouer
+  // dessus : une mesure qui ne peut pas échouer a cessé de mesurer. On la
+  // contrôle donc sur TOUS les workflows du dossier, exercés ou non.
+  const incoherentes = [];
+  fs.readdirSync(W).filter(f => /\.json$/.test(f)).forEach(function (f) {
+    let w; try { w = JSON.parse(fs.readFileSync(W + f, 'utf8')); } catch (e) { return; }
+    const m = /V(\d+\.\d+)$/.exec(String(w.name || ''));
+    if (!m) return;
+    const brut = JSON.stringify(w);
+    const vues = Array.from(new Set((brut.match(/_version['"]?\s*:\s*\\?['"](\d+\.\d+)\\?['"]/g) || [])
+      .map(x => (x.match(/(\d+\.\d+)/) || [])[1]).filter(Boolean)));
+    const faux = vues.filter(v => v !== m[1]);
+    if (faux.length) incoherentes.push(w.name + ' annonce ' + faux.join(', ') + ' (attendu ' + m[1] + ')');
+  });
+  report._versions_incoherentes = incoherentes;
   fs.writeFileSync(path.join(process.env.BENCH_OUT || __dirname, 'report.json'), JSON.stringify(report, null, 1));
-  for (const [k, v] of Object.entries(report)) { console.log('### ' + k + ' — ' + v.workflow); v.runs.forEach(x => console.log('  ' + (x.cas + '/' + x.llm).padEnd(22) + (x.crash ? 'CRASH ' + x.crash.slice(0, 90) : ('statut=' + x.status + ' score=' + x.score + ' v=' + x._version + (x.degraded ? ' dégradé' : '') + ' | fin: ' + x.fin)).slice(0, 200))); }
+  for (const [k, v] of Object.entries(report)) { if (k.charAt(0) === '_') continue; console.log('### ' + k + ' — ' + v.workflow); v.runs.forEach(x => console.log('  ' + (x.cas + '/' + x.llm).padEnd(22) + (x.crash ? 'CRASH ' + x.crash.slice(0, 90) : ('statut=' + x.status + ' score=' + x.score + ' v=' + x._version + (x.degraded ? ' dégradé' : '') + ' | fin: ' + x.fin)).slice(0, 200))); }
+  console.log('');
+  if (incoherentes.length) {
+    console.log('ÉCHEC — ' + incoherentes.length + ' workflow(s) annoncent une version qui ne correspond pas à leur nom (R6) :');
+    incoherentes.forEach(x => console.log('  · ' + x));
+    process.exit(1);
+  }
+  console.log('R6 — chaque workflow annonce la version de son nom : ' + fs.readdirSync(W).filter(f => /\.json$/.test(f)).length + ' contrôlés, 0 écart');
 })();

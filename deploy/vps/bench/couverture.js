@@ -61,6 +61,56 @@ function entitesDeclarees(texte) {
     // accident, une énumération de modèle de données non.
     if (liste.length >= 3) liste.forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
   }
+
+  // ── Un TABLEAU d'entités : « Entité | Champs principaux | Remarque » ──────
+  // Ekklesia déclare ses six entités dans un tableau, sous une section
+  // intitulée « 7. Modèle de données ». L'énumération ci-dessus ne voyait
+  // rien, donc la mesure n'avait rien à comparer — et elle est restée muette
+  // pendant que le lecteur fabriquait six ressources à partir de la prose
+  // (« son_logos », « sa_places », « administrateur_principals »). Une mesure
+  // qui se taît faute de point de comparaison ne protège de rien : elle doit
+  // savoir lire toutes les formes de déclaration qu'elle prétend contrôler.
+  // Mesuré le 7 décembre 2026.
+  const lignes = String(texte || '').split('\n');
+  const ENTETE = /^(entit[ée]s?|tables?|ressources?|collections?|objets?)(?![A-Za-zÀ-ÿ])/i;
+  const CHAMPS = /^(champs?|donn[ée]es?|attributs?|colonnes?|propri[ée]t[ée]s?|rubriques?)(?![A-Za-zÀ-ÿ])/i;
+  const TITRE = /^\d{1,2}(?:\.\d{1,2}){0,2}[.)]?\s+\S/;
+  for (let i = 0; i < lignes.length; i++) {
+    const c = lignes[i].split('\t').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (c.length < 2) continue;
+    if (!(ENTETE.test(c[0]) && c.slice(1).some(function (x) { return CHAMPS.test(x); }))) continue;
+    // En-tête reconnu : les lignes suivantes donnent une entité par ligne,
+    // dans leur première cellule. Un nom peut tenir sur une ou deux lignes
+    // (« Journal » / « d'audit »), auquel cas la cellule de champs arrive
+    // après : on accumule tant qu'il n'y a pas de tabulation.
+    let attente = '';
+    for (let j = i + 1; j < lignes.length; j++) {
+      const l = lignes[j].trim();
+      if (!l) continue;
+      if (TITRE.test(l)) break;                     // section suivante
+      const cc = lignes[j].split('\t').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (cc.length >= 2) {
+        const nom = (attente ? attente + ' ' + cc[0] : cc[0]).trim();
+        attente = '';
+        if (/^[A-ZÀ-ÝŒ]/.test(nom) && nom.length >= 3 && nom.length <= 40
+            && nom.split(/\s+/).length <= 3 && out.indexOf(nom) < 0) out.push(nom);
+        continue;
+      }
+      // Une seule cellule : un nom qui déborde, sa suite, ou les champs.
+      // « Journal » / « d'audit » / « utilisateur, action, … » : le nom tient
+      // sur deux lignes et ses champs arrivent sur une troisième, sans
+      // tabulation. Sans ce cas, l'entité restait invisible.
+      if (attente && /^(d['’]|l['’]|de |du |des )/i.test(l) && l.length <= 24) {
+        attente = (attente + ' ' + l).trim();
+      } else if (attente && (l.match(/,/g) || []).length >= 2) {
+        if (attente.length >= 3 && attente.length <= 40 && out.indexOf(attente) < 0) out.push(attente);
+        attente = '';
+      } else if (/^[A-ZÀ-ÝŒ]/.test(l) && l.length <= 24 && !/[.,;:]$/.test(l)) {
+        attente = (attente + ' ' + l).trim();
+      } else attente = '';
+    }
+    break;   // un seul tableau d'entités par document
+  }
   return out;
 }
 

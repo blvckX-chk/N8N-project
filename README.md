@@ -84,9 +84,9 @@ Le détail de chaque banc est dans le RUNBOOK.
 
 ## L'état, en une ligne
 
-Au 6 décembre 2026, sur **onze cahiers des charges professionnels** passés en PDF, comme en
-production : **les onze lectures couvrent leur document**, dix applications démarrent, passent leurs
-tests et résistent au DAST — et **la onzième est refusée avant génération**, parce que son document
+Au 6 décembre 2026, sur **douze cahiers des charges professionnels** passés en PDF, comme en
+production : **onze lectures sur douze couvrent leur document**, onze applications démarrent, passent leurs
+tests et résistent au DAST — et **la douzième est refusée avant génération**, parce que son document
 ne déclare aucun modèle de données. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
 navigateur. **785 vérifications des bancs, 0 en échec.**
 

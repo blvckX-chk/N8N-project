@@ -34,7 +34,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ Object.assign({ _version: '2.7', status: $json.extraction_ok === false || $json.error ? 'ERROR' : 'PASS' }, $json) }}",
+        "responseBody": "={{ Object.assign({ _version: '2.8', status: $json.extraction_ok === false || $json.error ? 'ERROR' : 'PASS' }, $json) }}",
         "options": {
           "responseCode": 200
         }

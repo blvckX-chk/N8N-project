@@ -27,7 +27,7 @@ jours, L ≈ plus de deux jours.
 | **D · Verdict prouvé** | Go/No-Go en deux phases, verdict à trois niveaux, `PREUVES.md` dans le livrable | 9 cahiers des charges sur 9 en « prouvé par exécution » |
 | **E · Architecte réel** | Index, unicité, cardinalités, décision de partage motivée, `openapi.json` et `architecture.md` | `bench/chaine.js` : 153 vérifications |
 | **F · Interface éprouvée** | L'application sert sa propre interface ; parcours complet dans Chromium ; documentation d'API exécutable | `bench/front.js` : 154 vérifications, cinq défauts trouvés |
-| **Chaîne complète** | Onze cahiers des charges professionnels, du document à l'application interrogée | 785 vérifications des neuf bancs, 107 tests d'applications, 0 échec |
+| **Chaîne complète** | Douze cahiers des charges professionnels, du document à l'application interrogée | 785 vérifications des neuf bancs, 107 tests d'applications, 0 échec |
 
 ## 2. Reste à faire, par priorité
 
@@ -51,6 +51,7 @@ mais partiel.
 ### Priorité 1 — Preuves en conditions réelles (prochain lot)
 | # | Tâche | Origine | Effort |
 |---|---|---|---|
+| 1.15 | **Les champs d'une entité lue dans un tableau se coupent parfois en deux.** Sur Ekklesia, « identifiant de l'entité, ancienne valeur, nouvelle valeur » donne `de_entite`, `nouvelle` et `valeur` : le retour à la ligne du PDF coupe un champ dont la suite commence en minuscule. L'entité et la plupart de ses champs sont justes ; trois noms sur onze sont abîmés. À recoller par continuation, comme on l'a fait pour les cellules de remarque | Ekklesia, 7/12 | S |
 | 1.12 | ~~**Cycle d'amélioration des applications générées**~~ **Fait le 7/12** : `bench/cycle.js` génère une application, y écrit de vraies données, la remet en ZIP, la fait améliorer et **redéploie par-dessus la même base**. Trois scénarios — nouvelle ressource (différentiel), **second tour** (le cycle est-il un cycle ?), nouveau champ (régénération complète). **6 ressources sur 6 préservées valeur par valeur**, y compris après deux améliorations. Trois défauts réels trouvés : rien ne chargeait les modules d'amélioration (ressource en 404 avec tests verts), l'ajout n'était déclaré nulle part (le second tour l'aurait réécrit — règle **R14**), et le serveur imposait des énumérations qu'il ne déclarait pas (R9). **Périmètre déclaré : le mécanisme ; la compréhension de la demande est au LLM** | demandé le 6/12 | — |
 | 1.13 | **Éprouver l'interface d'une application AMÉLIORÉE dans un vrai navigateur.** `bench/cycle.js` vérifie que la ressource ajoutée entre dans `index.html` et reçoit son `frontend/ui_<x>.js`, mais c'est un contrôle sur les fichiers livrés. `bench/front.js` ouvre Chromium sur des applications de première génération seulement : le parcours réel sur une v1.1 (le nouvel écran s'ouvre, le formulaire crée, la ligne apparaît) n'est pas mesuré | banc du cycle, 7/12 | M |
 | 1.14 | **Version sémantique cohérente** : le gestionnaire de versions et l'analyseur de ZIP travaillent en `1.0` → `1.1`, le paquet généré naît en `1.0.0`. Le livrable annonce donc `1.1` là où on attendrait `1.1.0`. Sans conséquence mesurée, mais à aligner avant soutenance | banc du cycle, 7/12 | S |

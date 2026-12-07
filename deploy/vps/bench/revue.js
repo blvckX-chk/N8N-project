@@ -76,7 +76,7 @@ if (!agents) {
 
 let plantages = 0, fauxSucces = [], execs = 0;
 const lignes = [];
-Object.keys(agents).sort().forEach(nom => {
+Object.keys(agents).sort().filter(n => n.charAt(0) !== '_').forEach(nom => {
   const a = agents[nom];
   const versions = {};
   const cases = (a.runs || []).map(r => {
@@ -100,6 +100,11 @@ bloc += '| Mesure | Valeur |\n|---|---|\n';
 bloc += '| Agents rejoués | ' + Object.keys(agents).length + ' |\n';
 bloc += '| Exécutions | ' + execs + ' |\n';
 bloc += '| Plantages | ' + plantages + ' |\n';
+// R6 : relevé par bench.js sur TOUS les workflows, exercés ou non. La mesure
+// affichait « 0 » depuis le 24 novembre sans plus rien contrôler ; elle est
+// désormais produite par un banc qui échoue dessus.
+bloc += '| Versions annoncées différentes du nom du workflow (R6) | '
+  + ((agents && agents._versions_incoherentes) ? agents._versions_incoherentes.length : 'non relevé') + ' |\n';
 bloc += '| Faux succès (succès sur entrée dégradée, hors exceptions déclarées) | ' + fauxSucces.length
   + (fauxSucces.length ? ' — ' + fauxSucces.join(', ') : '') + ' |\n';
 if (apps) {

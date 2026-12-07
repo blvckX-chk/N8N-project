@@ -44,9 +44,10 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 
 | Mesure | Valeur |
 |---|---|
-| Agents rejoués | 19 |
+| Agents rejoués | 20 |
 | Exécutions | 71 |
 | Plantages | 0 |
+| Versions annoncées différentes du nom du workflow (R6) | 0 |
 | Faux succès (succès sur entrée dégradée, hors exceptions déclarées) | 0 |
 | Applications générées rejouées | 7 |
 | Tests des applications | 107 |
@@ -56,9 +57,9 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | Orchestrateur — vérifications (5 scénarios) | 37 |
 | Orchestrateur — en échec | 0 |
 | Orchestrateur — constats connus non résolus | 0 |
-| Chaîne complète — cahiers des charges réels | 11 |
-| Chaîne complète — lectures qui couvrent leur document | 11 / 11 |
-| Chaîne complète — vérifications | 303 |
+| Chaîne complète — cahiers des charges réels | 12 |
+| Chaîne complète — lectures qui couvrent leur document | 12 / 12 |
+| Chaîne complète — vérifications | 333 |
 | Chaîne complète — en échec | 0 |
 | Interface — cas ouverts dans un vrai navigateur (chromium (playwright)) | 7 |
 | Interface — vérifications | 154 |
@@ -79,7 +80,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 
 | Agent | Version(s) renvoyée(s) | Entrée → statut | Exception ou précision déclarée |
 |---|---|---|---|
-| **Architect** | `5.18` | ok+ok → PASS · ok+down → PASS · ok+garbage → PASS · vide+ok → PASS · illisible+ok → PASS | succès attendu : le modèle vide produit une architecture vide mais valide — le Linter bloque en amont |
+| **Architect** | `5.19` | ok+ok → PASS · ok+down → PASS · ok+garbage → PASS · vide+ok → PASS · illisible+ok → PASS | succès attendu : le modèle vide produit une architecture vide mais valide — le Linter bloque en amont |
 | **Code Review** | `5.2` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **Cost & Performance** | `2.0` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR partout est ATTENDU ici, pour la même raison que la supervision. Preuve réelle dans `bench/socle.js` : temps de réponse mesurés sur les vraies routes, mémoire et processeur lus sur le processus. |
 | **DAST** | `2.2` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR partout est ATTENDU ici : l'agent n'analyse plus de motifs dans un fichier, il interroge une instance vivante, et ce banc ne lui en fournit aucune. Sa preuve réelle est produite par `bench/socle.js` : 14 contrôles et ~48 requêtes réelles contre l'instance que DevOps vient de déployer. |
@@ -90,14 +91,14 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 | **Monitoring** | `2.0` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR partout est ATTENDU ici : l'agent ne fabrique plus de métriques, il sonde une instance, et ce banc ne lui en fournit aucune. Sa preuve réelle est dans `bench/socle.js` (8 sondes HTTP par analyse). |
 | **QA** | `5.17` | ok+ok → NEEDSIMPROVEMENT · ok+down → ERROR · ok+garbage → ERROR · vide+ok → ERROR · illisible+ok → ERROR | — |
 | **Runtime Feedback** | `2.0` | ok → ERROR · vide → ERROR · illisible → ERROR | ERROR partout est ATTENDU ici : les incidents sont désormais OBSERVÉS sur l'instance (journaux, arrêt, taux d'erreur) et non plus attendus en entrée. Preuve réelle dans `bench/socle.js`. |
-| **SAST** | `5.9` | ok → PASS · vide → ERROR · illisible → ERROR | — |
+| **SAST** | `5.10` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **SCA** | `5.5` | ok → PASS · vide → ERROR · illisible → ERROR | — |
 | **Secrets** | `5.3` | ok → PASS · fuite → FAIL · vide → ERROR · illisible → ERROR | — |
-| **Spec Linter** | `1.7` | ok → PASS · pauvre → FAIL · scanne → FAIL · colle → FAIL · sans_modele → FAIL · vide → FAIL · illisible → FAIL | — |
-| **Spec Normalizer** | `1.29` | ok+ok → PASS · ok+down → WARN · ok+garbage → WARN · vide+ok → PASS · illisible+ok → PASS | succès attendu : une spec vide reste acceptée si le LLM répond — le Spec Linter la bloque en amont |
+| **Spec Linter** | `1.8` | ok → PASS · pauvre → FAIL · scanne → FAIL · colle → FAIL · sans_modele → FAIL · vide → FAIL · illisible → FAIL | — |
+| **Spec Normalizer** | `1.31` | ok+ok → PASS · ok+down → WARN · ok+garbage → WARN · vide+ok → PASS · illisible+ok → PASS | succès attendu : une spec vide reste acceptée si le LLM répond — le Spec Linter la bloque en amont |
 | **Tests L0** | `1.3` | ok → PASS · vide → FAIL · illisible → FAIL | — |
 | **Version Manager** | `1.2` | ok → PASS · vide → ERROR · illisible → ERROR | — |
-| **ZIP Analyzer** | `2.7` | vide → PASS · illisible → PASS | succès attendu : n'est appelé qu'avec un ZIP ; sans ZIP il n'a rien à contredire |
+| **ZIP Analyzer** | `2.8` | vide → PASS · illisible → PASS | succès attendu : n'est appelé qu'avec un ZIP ; sans ZIP il n'a rien à contredire |
 
 **Applications générées** (banc `apps.js`)
 
