@@ -317,7 +317,17 @@ function ecouter(f) {
       'la lecture des modèles ne consomme aucun jeton et ne se consigne pas',
       'journal inchangé : ' + avantJournal);
 
-    // ── 11. Un 404 rend la phrase du fournisseur ─────────────────────────
+    // ── 11. La passerelle dit de quelle image elle vient ─────────────────
+    process.env.FORGE_COMMIT = 'abc1234';
+    check(llm.etat().build === 'abc1234',
+      'l\'état annonce le commit dont l\'image est née',
+      'build = ' + String(llm.etat().build));
+    delete process.env.FORGE_COMMIT;
+    check(llm.etat().build === null,
+      'une image non marquée l\'annonce, au lieu de laisser croire',
+      'build = ' + JSON.stringify(llm.etat().build));
+
+    // ── 12. Un 404 rend la phrase du fournisseur ─────────────────────────
     // Elle était jetée : on annonçait « requête refusée (404) » en tenant
     // « The model X does not exist ». C'est la seule famille d'échecs où le
     // fournisseur désigne NOTRE faute, donc celle où ses mots valent le plus.

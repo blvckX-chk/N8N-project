@@ -192,9 +192,17 @@ function servicesDuCompose(texte) {
     if (!dansServices) return;
     if (/^[a-zA-Z]/.test(l)) { dansServices = false; return; }     // bloc de tête suivant
     const s2 = l.match(/^  ([a-z0-9_.-]+):\s*$/);
-    if (s2) { courant = { nom: s2[1], contexte: null }; out.push(courant); return; }
-    const b = l.match(/^\s+build:\s*(\S+)\s*$/);
-    if (b && courant) courant.contexte = b[1].replace(/^\.\//, '');
+    if (s2) { courant = { nom: s2[1], contexte: null, commit_passe: null }; out.push(courant); return; }
+    // Deux formes de `build:` coexistent dans un compose : la forme courte
+    // (`build: ./x`) et la forme développée (`build:` puis `context:`), qui
+    // seule permet de passer des arguments de construction. Accepter les
+    // deux, plutôt que de supposer celle d'aujourd'hui.
+    const court = l.match(/^\s+build:\s*(\S+)\s*$/);
+    if (court && courant) { courant.contexte = court[1].replace(/^\.\//, ''); return; }
+    const ctx = l.match(/^\s+context:\s*(\S+)\s*$/);
+    if (ctx && courant) { courant.contexte = ctx[1].replace(/^\.\//, ''); return; }
+    const arg = l.match(/^\s+FORGE_COMMIT:\s*(\S+)\s*$/);
+    if (arg && courant) courant.commit_passe = arg[1];
   });
   return out.filter(function (x) { return x.contexte; });
 }
@@ -218,6 +226,26 @@ const orphelins = [];
 })('', 0);
 check(!orphelins.length, 'aucun Dockerfile n\'est hors du compose de production',
   orphelins.length ? orphelins.join(', ') + ' — jamais déployé(s)' : duCompose.length + ' service(s) construits, tous référencés');
+
+// ── « L'image est-elle à jour ? » doit avoir une réponse ──────────────────
+// Le 7 décembre, j'ai fait contrôler que `llm.js` EXISTE dans l'image du
+// panel. Il existait déjà avant le changement : ce contrôle passait sur une
+// image périmée et n'apprenait rien. Présence n'est pas version — et une
+// construction depuis une source non mise à jour (`git pull` oublié)
+// réussit parfaitement en produisant une image sans le changement.
+//   Chaque image déclare donc le commit dont elle est née. La valeur vient
+// du compose, qui la lit de git, et se relit sans passer par le code
+// applicatif — donc identiquement sur les cinq services, Python compris.
+duCompose.forEach(function (sv) {
+  const df = fs.readFileSync(path.join(RACINE, sv.contexte, 'Dockerfile'), 'utf8');
+  check(/^ARG\s+FORGE_COMMIT/m.test(df) && /^ENV\s+FORGE_COMMIT=\$FORGE_COMMIT\s*$/m.test(df),
+    sv.nom + ' : son image déclare le commit dont elle est née',
+    'ARG et ENV FORGE_COMMIT attendus dans ' + sv.contexte + '/Dockerfile');
+  check(!!sv.commit_passe,
+    sv.nom + ' : le compose lui transmet ce commit à la construction',
+    sv.commit_passe ? ('FORGE_COMMIT: ' + sv.commit_passe)
+                    : 'aucun argument FORGE_COMMIT — l\'image naîtrait « inconnu »');
+});
 
 const services = duCompose.map(function (x) { return x.contexte; });
 const nomDuService = {};
@@ -256,9 +284,22 @@ const ko = checks.filter(function (c) { return !c.ok; });
 console.log('\n' + '═'.repeat(78));
 console.log('Pour reconstruire, les noms de services VIENNENT DU COMPOSE :');
 console.log('');
+console.log('  git pull origin claude/forge-ia-system-twbfql');
+console.log('  export FORGE_COMMIT=$(git rev-parse --short HEAD)');
 console.log('  docker compose -f docker-compose.vps.yml --env-file .env.vps \\');
 console.log('    build ' + duCompose.map(function (x) { return x.nom; }).join(' '));
 console.log('  docker compose -f docker-compose.vps.yml --env-file .env.vps up -d');
+console.log('');
+console.log('Puis CONSTATER que les images en sont nées — présence n\'est pas version :');
+console.log('');
+console.log('  git rev-parse --short HEAD');
+duCompose.forEach(function (x) {
+  console.log('  docker exec ' + x.nom + ' printenv FORGE_COMMIT');
+});
+console.log('');
+console.log('(Les six valeurs doivent être identiques. « inconnu », ou un commit');
+console.log(' antérieur, désigne une image qui n\'a pas été reconstruite — et un');
+console.log(' `git pull` oublié produit une construction réussie sans le changement.)');
 console.log('');
 console.log('(Compose échoue sur un nom inconnu et ne construit RIEN, pas même les');
 console.log(' services correctement nommés : d\'où l\'intérêt de copier cette ligne.)');

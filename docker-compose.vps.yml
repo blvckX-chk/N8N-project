@@ -69,7 +69,10 @@ services:
     networks: [forge_net]
 
   forge-memory:
-    build: ./memory-service
+    build:
+      context: ./memory-service
+      args:
+        FORGE_COMMIT: ${FORGE_COMMIT:-inconnu}
     image: forge-memory:1.0.0
     container_name: forge-memory
     restart: unless-stopped
@@ -82,7 +85,10 @@ services:
     networks: [forge_net]
 
   forge-extractor:
-    build: ./pdf-extractor
+    build:
+      context: ./pdf-extractor
+      args:
+        FORGE_COMMIT: ${FORGE_COMMIT:-inconnu}
     image: forge-extractor:1.0.0
     container_name: forge-extractor
     restart: unless-stopped
@@ -91,7 +97,10 @@ services:
     networks: [forge_net]
 
   forge-semgrep:
-    build: ./services/semgrep-scanner
+    build:
+      context: ./services/semgrep-scanner
+      args:
+        FORGE_COMMIT: ${FORGE_COMMIT:-inconnu}
     image: forge-semgrep:1.0.0
     container_name: forge-semgrep
     restart: unless-stopped
@@ -100,7 +109,10 @@ services:
     networks: [forge_net]
 
   forge-deploy:
-    build: ./deploy-service
+    build:
+      context: ./deploy-service
+      args:
+        FORGE_COMMIT: ${FORGE_COMMIT:-inconnu}
     image: forge-deploy:1.0.0
     container_name: forge-deploy
     restart: unless-stopped
@@ -128,7 +140,10 @@ services:
     networks: [forge_net]
 
   forge-panel:
-    build: ./frontend-forge-ia
+    build:
+      context: ./frontend-forge-ia
+      args:
+        FORGE_COMMIT: ${FORGE_COMMIT:-inconnu}
     image: forge-panel:latest
     container_name: forge-panel
     restart: unless-stopped

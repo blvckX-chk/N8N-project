@@ -196,10 +196,35 @@ node deploy/vps/bench/images.js          # doit afficher « 0 en échec »
 Puis **copiez la commande qu'il affiche**. Au 7 décembre 2026 elle vaut :
 
 ```bash
+git pull origin claude/forge-ia-system-twbfql
+export FORGE_COMMIT=$(git rev-parse --short HEAD)
 docker compose -f docker-compose.vps.yml --env-file .env.vps \
   build forge-memory forge-extractor forge-semgrep forge-deploy forge-panel
 docker compose -f docker-compose.vps.yml --env-file .env.vps up -d
 ```
+
+**Puis constatez que les images en sont nées. Présence n'est pas version :**
+
+```bash
+git rev-parse --short HEAD
+for s in forge-memory forge-extractor forge-semgrep forge-deploy forge-panel; do
+  printf '%-18s %s\n' "$s" "$(docker exec $s printenv FORGE_COMMIT)"
+done
+```
+
+Les six valeurs doivent être identiques. `inconnu`, ou un commit antérieur,
+désigne une image non reconstruite.
+
+> **Pourquoi ce contrôle a remplacé l'autre.** Le 7 décembre, cette procédure
+> faisait vérifier que `llm.js` **existe** dans l'image du panel. Il existait
+> déjà avant le changement : le contrôle passait sur une image périmée et
+> n'apprenait rien. Pire, `git pull` manquait de la séquence — et une
+> construction depuis une source non mise à jour **réussit parfaitement** en
+> produisant une image sans le changement. Chaque image déclare donc
+> désormais le commit dont elle est née, et cette valeur se lit sans passer
+> par le code applicatif : le même contrôle vaut pour les cinq services, y
+> compris celui écrit en Python. `deploy/vps/bench/images.js` vérifie que
+> chaque Dockerfile le déclare et que le compose le transmet.
 
 > **Pourquoi ne pas nommer soi-même les services.** Le 7 décembre, j'ai écrit
 > `build forge-panel pdf-extractor` dans cette procédure : le service
@@ -302,6 +327,7 @@ fournisseur ne connaît plus. Pour chacun, la réponse donne :
 
 | Champ | Ce qu'il dit |
 |---|---|
+| `build` (dans `/llm/etat`) | le commit de l'image qui a répondu — à comparer à `git rev-parse --short HEAD` |
 | `profils.<profil>.connu` | `false` = le fournisseur ne sert pas ce nom |
 | `profils.<profil>.variable` | la variable d'environnement exacte à corriger |
 | `profils.<profil>.candidats` | des noms **pris dans la liste du fournisseur**, classés par proximité — jamais inventés |

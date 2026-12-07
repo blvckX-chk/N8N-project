@@ -368,6 +368,10 @@ function etat() {
     else s.echecs++;
   });
   return {
+    // De quel commit l'image qui sert cette réponse est née. Sans ce champ,
+    // une réponse de la passerelle ne dit pas de quelle version elle vient,
+    // et un diagnostic porte alors sur un code qu'on croit déployé.
+    build: process.env.FORGE_COMMIT || null,
     ordre: cfg.ordre, ordre_par_defaut: cfg.par_defaut, maj: cfg.maj,
     profils: PROFILS, moteurs: moteurs,
     // « Le moteur réellement utilisé » : mesuré, jamais déduit de la configuration.

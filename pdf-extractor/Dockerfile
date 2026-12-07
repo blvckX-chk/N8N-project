@@ -22,4 +22,14 @@ EXPOSE 3002
 # Non-root (durcissement — cohérent avec le reste du système)
 USER node
 
+# ── De quel commit cette image est née ────────────────────────────────────
+# « L'image est-elle à jour ? » n'avait pas de réponse : un fichier PRÉSENT
+# dans une image n'est pas un fichier À JOUR, et `docker exec ls /app` passe
+# donc sur une image périmée sans rien signaler. Le compose fournit cette
+# valeur depuis git au moment de construire, et elle se lit ensuite sans
+# passer par le code applicatif : `docker exec <service> printenv
+# FORGE_COMMIT`. Un seul contrôle, identique pour les cinq services.
+ARG FORGE_COMMIT=inconnu
+ENV FORGE_COMMIT=$FORGE_COMMIT
+
 CMD ["node", "server.js"]
