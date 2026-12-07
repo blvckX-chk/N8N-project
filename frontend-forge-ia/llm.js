@@ -518,18 +518,36 @@ function unGet(url, cle, timeoutMs) {
 // Les candidats ne sont PAS devinés : ils sont choisis dans la liste du
 // fournisseur, classés par nombre de fragments communs avec le nom périmé.
 // Un candidat est donc toujours un nom que le fournisseur vient d'annoncer.
+//
+// Mais une proximité de nom ne sait RIEN d'une capacité. Au premier essai
+// réel, elle a proposé `llama-prompt-guard-2-86m` pour remplacer un modèle de
+// conversation — c'est un classifieur de garde — et `mistral-ocr-latest` puis
+// `mistral-code-fim-latest` pour le profil « code » : de l'OCR et du
+// remplissage de trou. Les catalogues mêlent conversation, audio, vecteurs,
+// modération et OCR sous une même route `/models`.
+//   On écarte donc les familles qui ne répondent pas à une complétion de
+// conversation. C'est une exclusion PAR LE NOM, pas un contrôle de capacité :
+// elle peut laisser passer un modèle inadapté, et le nombre d'écartés est
+// rendu pour qu'aucun candidat ne disparaisse en silence.
+const NON_CONVERSATIONNELS = /(^|[^a-z])(tts|stt|transcribe|transcription|speech|whisper|scribe|audio|voice|embed|embedding|rerank|moderation|guard|safeguard|ocr|fim|image|video|diffusion)([^a-z]|$)/i;
+
 function proches(nom, vus) {
   const frag = function (x) { return String(x).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); };
   const a = frag(nom);
-  if (!a.length) return [];
-  return vus.map(function (v) {
+  if (!a.length) return { retenus: [], ecartes: [] };
+  const notes = vus.map(function (v) {
     const b = frag(v);
     let n = 0;
     a.forEach(function (x) { if (b.indexOf(x) >= 0) n++; });
     return { nom: v, fragments_communs: n };
   }).filter(function (x) { return x.fragments_communs > 0; })
-    .sort(function (x, y) { return y.fragments_communs - x.fragments_communs || x.nom.length - y.nom.length; })
-    .slice(0, 5);
+    .sort(function (x, y) { return y.fragments_communs - x.fragments_communs || x.nom.length - y.nom.length; });
+  const retenus = [], ecartes = [];
+  notes.forEach(function (x) {
+    (NON_CONVERSATIONNELS.test(x.nom) ? ecartes : retenus).push(x.nom);
+  });
+  return { retenus: notes.filter(function (x) { return retenus.indexOf(x.nom) >= 0; }).slice(0, 5),
+    ecartes: ecartes };
 }
 
 /**
@@ -571,7 +589,14 @@ async function modeles(options) {
       const connu = !!nom && r.ids.indexOf(nom) >= 0;
       profils[p] = { nom: nom || null, connu: connu, variable: variableModele(m, p) };
       if (nom && !connu) {
-        profils[p].candidats = proches(nom, r.ids);
+        const pr = proches(nom, r.ids);
+        profils[p].candidats = pr.retenus;
+        // Ce qui a été écarté est compté, jamais effacé : une exclusion
+        // silencieuse est une exclusion qu'on ne peut pas contester.
+        if (pr.ecartes.length) {
+          profils[p].candidats_ecartes = pr.ecartes.length;
+          profils[p].ecartes_exemples = pr.ecartes.slice(0, 3);
+        }
         manquants.push(p);
       }
     });

@@ -331,6 +331,7 @@ fournisseur ne connaît plus. Pour chacun, la réponse donne :
 | `profils.<profil>.connu` | `false` = le fournisseur ne sert pas ce nom |
 | `profils.<profil>.variable` | la variable d'environnement exacte à corriger |
 | `profils.<profil>.candidats` | des noms **pris dans la liste du fournisseur**, classés par proximité — jamais inventés |
+| `profils.<profil>.candidats_ecartes` | combien ont été retirés comme non conversationnels (audio, vecteurs, garde, OCR, remplissage de trou) |
 | `servis` | un extrait de ce qu'il sert vraiment (`?tout=1` pour la liste entière) |
 
 Puis corrigez dans `.env.vps` et redémarrez — **sans reconstruire**, les noms
@@ -343,6 +344,12 @@ docker compose -f docker-compose.vps.yml --env-file .env.vps up -d forge-panel
 ```
 
 Enfin reprenez l'étape 2 : `repondent` doit avoir augmenté.
+
+**Le dernier choix reste le vôtre.** Les candidats viennent de la liste du
+fournisseur et les familles non conversationnelles sont écartées par leur
+nom — mais une proximité de nom ne sait rien d'une capacité. Au premier essai
+réel, `llama-prompt-guard-2-86m` (un classifieur de garde) était proposé pour
+remplacer un modèle de conversation. Lisez `servis` avant de trancher.
 
 Trois remarques qui vous éviteront du temps perdu :
 

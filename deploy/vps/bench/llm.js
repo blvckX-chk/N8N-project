@@ -81,7 +81,11 @@ function ecouter(f) {
   // Celui-ci sert la liste de ses modèles, comme un fournisseur compatible
   // OpenAI, et refuse en 404 tout modèle absent de cette liste — c'est
   // exactement ce qu'ont fait Groq, Cerebras et OpenRouter le 7 décembre.
-  const CATALOGUE = ['llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b'];
+  // Un catalogue réel mêle conversation, audio, vecteurs et garde sous la
+  // même route : les deux derniers ne doivent JAMAIS être proposés en
+  // remplacement d'un modèle de conversation.
+  const CATALOGUE = ['llama-3.3-70b', 'llama3.1-8b', 'qwen-3-32b',
+    'llama-3.1-8b-embed', 'llama-prompt-guard-2-86m'];
   const catalogue = await ecouter(faussaire(function (corps, n, url) {
     if (/\/models$/.test(String(url || ''))) {
       return { http: 200, corps: { object: 'list', data: CATALOGUE.map(function (id) { return { id: id, object: 'model' }; }) } };
@@ -310,6 +314,14 @@ function ecouter(f) {
       'candidats : ' + (cands.join(', ') || 'aucun'));
     check(cands[0] === 'llama3.1-8b',
       'le candidat le mieux classé est le plus proche du nom périmé', 'premier : ' + cands[0]);
+    check(!cands.some(function (n2) { return /embed|guard/.test(n2); }),
+      'aucun modèle de vecteurs ni de garde n\'est proposé pour de la conversation',
+      'candidats : ' + cands.join(', '));
+    check(mm.profils.rapide.candidats_ecartes === 2
+      && (mm.profils.rapide.ecartes_exemples || []).length === 2,
+      'les candidats écartés sont comptés, pas effacés en silence',
+      'écartés : ' + mm.profils.rapide.candidats_ecartes + ' — '
+        + (mm.profils.rapide.ecartes_exemples || []).join(', '));
     check(mo.a_corriger === 1,
       'le rapport compte les moteurs portant un nom de modèle périmé',
       'à corriger : ' + mo.a_corriger + ' sur ' + mo.repondent + ' qui répondent');
