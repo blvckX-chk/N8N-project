@@ -147,6 +147,91 @@ async function appelModele(corps) {
   if (r && r.__error) return { __error: 'passerelle injoignable : ' + r.__error };
   return r;
 }
+// ── Avant d'appeler 21 agents, savoir QUI va répondre ─────────────────────
+// Ce banc déclenche une vingtaine d'appels de modèle. L'ordre d'essai place le
+// moteur payant en dernier : si tous les gratuits sont en panne — un nom de
+// modèle périmé suffit — chaque appel cascade sur quatre échecs puis consomme
+// des crédits, et rien ne le dit avant la facture. Un banc ne doit pas dépenser
+// sans l'avoir annoncé.
+//   Il interroge donc la passerelle d'abord, et s'arrête si personne ne peut
+// répondre : mesurer 21 agents contre zéro moteur ne mesurerait rien.
+function racinePasserelle(u) { return String(u || '').replace(/\/llm\/chat\/?$/, ''); }
+async function lirePasserelle(chemin) {
+  return vraiHttp({ method: 'GET', url: racinePasserelle(PASSERELLE) + chemin,
+    headers: PASSERELLE_TOKEN ? { 'X-Forge-Token': PASSERELLE_TOKEN } : {}, timeout: 180000 });
+}
+
+async function preVol() {
+  const avecPayants = String(process.env.FORGE_LLM_PAYANT || '') === '1';
+  console.log('\nContrôle préalable de la passerelle' + (avecPayants ? ' (moteurs payants inclus)' : '') + '…');
+  const ep = await lirePasserelle('/llm/epreuve' + (avecPayants ? '?payants=1' : ''));
+  if (!ep || ep.__error || !Array.isArray(ep.moteurs)) {
+    console.error('\nLa passerelle ne répond pas : ' + ((ep && (ep.__error || ep.erreur)) || 'réponse inattendue'));
+    console.error('  · FORGE_LLM_GATEWAY doit viser /llm/chat de la passerelle interne');
+    console.error('  · FORGE_LLM_TOKEN doit valoir LLM_GATEWAY_TOKEN');
+    console.error('  · depuis l\'hôte : exécuter ce banc dans le conteneur, ou viser le port publié');
+    return null;
+  }
+  console.log('─'.repeat(78));
+  ep.moteurs.forEach(function (m) {
+    console.log('  ' + (m.ok ? 'RÉPOND' : (m.eprouve ? 'échec ' : 'écarté'))
+      + '  ' + String(m.id).padEnd(12) + String(m.modele || '—').padEnd(42)
+      + (m.ok ? (m.ms + ' ms, ' + (m.jetons || '?') + ' jetons') : String(m.raison || '').slice(0, 70)));
+  });
+  console.log('─'.repeat(78));
+  if (!ep.repondent) {
+    console.error('\nAUCUN moteur ne répond : ce banc s\'arrête sans rien dépenser.');
+    const notres = ep.moteurs.filter(function (m) { return m.notre_faute; });
+    if (notres.length) {
+      console.error('  ' + notres.length + ' moteur(s) refusent NOTRE requête — c\'est corrigible ici :');
+      console.error('  interroger /llm/modeles, puis corriger le nom dans .env.vps.');
+    }
+    if (!avecPayants) {
+      console.error('  Les moteurs payants n\'ont pas été éprouvés. Pour les inclure,');
+      console.error('  et accepter la dépense : FORGE_LLM_PAYANT=1');
+    }
+    return null;
+  }
+  const quiRepond = ep.moteurs.filter(function (m) { return m.ok; });
+  if (quiRepond.every(function (m) { return m.payant; })) {
+    console.log('  ⚠ Seuls des moteurs PAYANTS répondent : les ' + 'appels de ce banc'
+      + ' consommeront des crédits.');
+  }
+  console.log('  ' + ep.repondent + ' moteur(s) répondent : '
+    + quiRepond.map(function (m) { return m.id + ' (' + m.modele + ')'; }).join(', '));
+  return ep;
+}
+
+// Qui a réellement servi, et pour combien. Sans ce relevé, « 21 agents
+// fonctionnels » ne dit pas par quel moteur, ni à quel coût.
+// La forme est celle que `etat()` produit — vérifiée dans le code, pas
+// supposée : { appels, ok, echecs, moteurs: { id: n }, ms_total, jetons }.
+// Mon premier jet lisait un `dernier_moteur` qui n'existe pas : il aurait
+// affiché « ? » pour chaque agent, une colonne vide d'apparence crédible.
+function releve(avant, apres) {
+  const a = (avant && avant.par_agent) || {}, b = (apres && apres.par_agent) || {};
+  const lignes = [];
+  Object.keys(b).forEach(function (agent) {
+    const x = a[agent] || {}, y = b[agent] || {};
+    const n = (y.appels || 0) - (x.appels || 0);
+    if (n <= 0) return;
+    const parMoteur = {};
+    Object.keys(y.moteurs || {}).forEach(function (id) {
+      const d = (y.moteurs[id] || 0) - ((x.moteurs || {})[id] || 0);
+      if (d > 0) parMoteur[id] = d;
+    });
+    lignes.push({ agent: agent, appels: n,
+      ok: (y.ok || 0) - (x.ok || 0), echecs: (y.echecs || 0) - (x.echecs || 0),
+      // Quel moteur a servi, et combien de fois chacun. Jamais déduit de
+      // l'ordre configuré : relevé du journal.
+      moteurs: parMoteur,
+      jetons: (y.jetons || 0) - (x.jetons || 0),
+      ms: (y.ms_total || 0) - (x.ms_total || 0) });
+  });
+  return { lignes: lignes,
+    appels: ((apres && apres.appels_consignes) || 0) - ((avant && avant.appels_consignes) || 0) };
+}
+
 // Reconnaître un appel de modèle, quelle que soit sa destination.
 function estUnModele(url) {
   return /api\.(mistral|groq|openai|cerebras)\.|tchavi\.com|openrouter\.ai|\/llm\/chat/.test(String(url || ''));
@@ -165,6 +250,14 @@ function estUnModele(url) {
   if (!fs.existsSync(RUNTIME)) {
     console.error('exécutif figé absent : (cd deploy-service/trial-runtime && npm install)');
     process.exit(2);
+  }
+
+  // En IV-b uniquement : rien n'est démarré avant de savoir qui répondra.
+  let etatAvant = null;
+  if (PASSERELLE) {
+    const pv = await preVol();
+    if (!pv) process.exit(2);
+    etatAvant = await lirePasserelle('/llm/etat');
   }
 
   // ── Le socle d'épreuve, démarré une fois ────────────────────────────────
@@ -408,6 +501,29 @@ function estUnModele(url) {
         }, {}) });
     }
 
+    // Qui a servi, et pour combien de jetons : c'est ce relevé qui donne son
+    // sens à « 21 agents fonctionnels ».
+    let servi = null;
+    if (PASSERELLE) {
+      const etatApres = await lirePasserelle('/llm/etat');
+      servi = releve(etatAvant, etatApres);
+      console.log('\n' + '═'.repeat(78));
+      console.log('Ce que la passerelle a réellement servi pendant ce banc');
+      console.log('─'.repeat(78));
+      if (!servi.lignes.length) {
+        console.log('  aucun appel consigné — les agents n\'ont pas emprunté la passerelle');
+      } else {
+        console.log('Agent'.padEnd(32) + 'Appels'.padEnd(7) + 'Servis par'.padEnd(26) + 'Jetons');
+        servi.lignes.forEach(function (l) {
+          const qui = Object.keys(l.moteurs).map(function (id) { return id + '×' + l.moteurs[id]; }).join(' ');
+          console.log(String(l.agent).padEnd(32) + String(l.appels).padEnd(7)
+            + (qui || ('aucun — ' + l.echecs + ' échec(s)')).padEnd(26) + String(l.jetons || '—'));
+        });
+        console.log('─'.repeat(78));
+        console.log('  ' + servi.appels + ' appel(s) consigné(s) au total');
+      }
+    }
+
     const ko = checks.filter(c => !c.ok);
     console.log('\n' + '═'.repeat(78));
     console.log('Scénario'.padEnd(22) + 'Agents'.padEnd(8) + 'Décision'.padEnd(12) + 'Niveau de preuve');
@@ -427,6 +543,7 @@ function estUnModele(url) {
       perimetre: PASSERELLE
         ? 'la jonction Orchestrateur × agents RÉELS, LLM branché sur la passerelle'
         : 'la jonction Orchestrateur × agents RÉELS ; les chemins LLM des agents ne sont pas exercés (pas IV-b)',
+      servi_par_la_passerelle: servi,
       scenarios: fiches, verifications: checks, en_echec: ko.length
     }, null, 1));
     arreter();
