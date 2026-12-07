@@ -27,7 +27,7 @@ jours, L ≈ plus de deux jours.
 | **D · Verdict prouvé** | Go/No-Go en deux phases, verdict à trois niveaux, `PREUVES.md` dans le livrable | 9 cahiers des charges sur 9 en « prouvé par exécution » |
 | **E · Architecte réel** | Index, unicité, cardinalités, décision de partage motivée, `openapi.json` et `architecture.md` | `bench/chaine.js` : 153 vérifications |
 | **F · Interface éprouvée** | L'application sert sa propre interface ; parcours complet dans Chromium ; documentation d'API exécutable | `bench/front.js` : 154 vérifications, cinq défauts trouvés |
-| **Chaîne complète** | Douze cahiers des charges professionnels, du document à l'application interrogée | 902 vérifications des dix bancs, 107 tests d'applications, 0 échec |
+| **Chaîne complète** | Douze cahiers des charges professionnels, du document à l'application interrogée | 915 vérifications des onze bancs, 107 tests d'applications, 0 échec |
 
 ## 2. Reste à faire, par priorité
 
@@ -52,6 +52,7 @@ mais partiel.
 ### Priorité 1 — Preuves en conditions réelles (prochain lot)
 | # | Tâche | Origine | Effort |
 |---|---|---|---|
+| 1.19 | ~~**Un service embarque-t-il ce qu'il exige ?**~~ **Fait le 7/12** : `bench/images.js` suit les `require()` de proche en proche depuis le point d'entrée de chaque Dockerfile. Il a trouvé que **`llm.js` (la passerelle, 5/12) et `extraction.js`/`lisibilite.js` (le correctif R12, 6–7/12) n'étaient copiés dans aucune image** : deux lots prouvés par leurs bancs et inlivrables. Tous les bancs exécutaient le code depuis le dépôt ; aucun ne regardait l'artefact de déploiement | validation des clés, 7/12 | — |
 | 1.18 | ~~**Éprouver les clés : « configuré » n'est pas « répond »**~~ **Fait le 7/12** : `GET /llm/epreuve` sur la passerelle interne envoie une question de huit jetons à chaque moteur gratuit configuré et nomme la cause de chaque refus (quota, clé refusée, crédits, modèle disparu). Les moteurs **payants sont écartés** par défaut, l'épreuve n'est **pas consignée** au journal des agents, et huit contrôles l'éprouvent hors ligne contre de faux fournisseurs | clés posées le 7/12 | — |
 | 1.16 | ~~**La mesure ne voyait que ce qui manque, jamais ce qui est inventé**~~ **Fait le 7/12** : signal `acteurs_inventes`, qui compare les acteurs LUS à ceux que le document DÉCLARE, les deux ramenés à la même forme. Il a trouvé huit faux rôles sur PharmaGarde, tirés de son glossaire. `acteursDeclares` sait maintenant lire un tableau `Acteur \| Nature \| Droits` et la forme « Nom : description » | PharmaGarde, 7/12 | — |
 | 1.17 | ~~**Un tableau `Catégorie \| Règle` n'était pas lu**~~ **Fait le 7/12** : CrimeStopper déclare onze règles ainsi, Forge en lisait trois — le moissonneur cherchait des marqueurs (« doit », un pourcentage) et « statut est parmi : … » n'en porte aucun. Le document dit lui-même que ce sont des règles : on lit sa structure au lieu de deviner le sens | CrimeStopper, 7/12 | — |

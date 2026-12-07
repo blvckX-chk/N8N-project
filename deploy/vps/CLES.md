@@ -132,7 +132,9 @@ docker compose -f docker-compose.vps.yml --env-file .env.vps up -d
 ```
 
 Un changement de clé ne demande **pas** de reconstruction d'image : les
-variables sont lues au démarrage du conteneur.
+variables sont lues au démarrage du conteneur. **Un changement de CODE, si** —
+voir l'étape 0 ci-dessous, et le banc `images.js` qui vérifie que chaque
+service embarque ce qu'il exige.
 
 ### Vérifier, sans jamais afficher une clé
 
@@ -168,11 +170,48 @@ Quatre étapes, de la moins coûteuse à la plus concluante. **Chacune répond �
 question différente** : ne sautez pas la 2, c'est la seule qui distingue « la clé
 est là » de « la clé marche ».
 
-### Étape 1 — Les clés sont-elles vues ?
+### Étape 0 — L'image contient-elle la passerelle ?
+
+**Cette étape manquait, et elle a coûté une validation blanche le 7 décembre
+2026.** `docker compose up -d` ne reconstruit RIEN : il démarre l'image déjà
+présente. La passerelle de modèles vit dans le code du panel, donc dans son
+image — une image antérieure au 5 décembre ne la contient pas, et répond
+**404** sur `/llm/etat`.
+
+Pire : le `Dockerfile` du panel ne copiait pas `llm.js`, et celui de
+l'extracteur PDF ne copiait ni `extraction.js` ni `lisibilite.js`. Ces trois
+fichiers n'avaient donc **jamais** été dans une image. C'est corrigé, et
+`deploy/vps/bench/images.js` le contrôle désormais pour chaque service.
 
 ```bash
 cd /root/infra/forge-ia
+git pull origin claude/forge-ia-system-twbfql
+
+# Contrôle AVANT de construire : chaque service embarque-t-il ce qu'il exige ?
+node deploy/vps/bench/images.js          # doit afficher « 0 en échec »
+
+# Reconstruire les deux services dont le code a changé, puis redémarrer
+docker compose -f docker-compose.vps.yml --env-file .env.vps \
+  build forge-panel pdf-extractor
 docker compose -f docker-compose.vps.yml --env-file .env.vps up -d
+```
+
+Vérifier que le panel a bien redémarré avec le nouveau code :
+
+```bash
+docker logs --tail 5 forge-panel     # doit montrer « Télémétrie LLM (interne) sur le port 3001 »
+```
+
+Si ce message n'apparaît pas, le conteneur tourne encore sur l'ancienne image.
+
+> **Comment lire une erreur à l'étape 1 ou 2 :**
+> `404` = l'image ne contient pas la passerelle → revenez ici.
+> `401` = la passerelle est là, le jeton est faux → vérifiez `LLM_GATEWAY_TOKEN`.
+> *connection refused* = le conteneur ne tourne pas → `docker ps`.
+
+### Étape 1 — Les clés sont-elles vues ?
+
+```bash
 docker exec forge-panel wget -qO- http://127.0.0.1:3001/llm/etat
 ```
 

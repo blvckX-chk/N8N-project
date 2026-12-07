@@ -7,7 +7,13 @@ COPY package.json package-lock.json* ./
 RUN npm install --omit=dev
 
 # Code applicatif
-COPY server.js telemetry.js ./
+# Tout ce que server.js exige : telemetry.js ET llm.js (la passerelle de
+# modèles). `llm.js` manquait depuis son écriture le 5 décembre 2026 — le
+# conteneur répondait donc 404 sur /llm/etat et /llm/epreuve, et une
+# reconstruction aurait planté au démarrage sur « Cannot find module './llm' ».
+# La passerelle n'avait jamais tourné en production. Contrôlé désormais par
+# deploy/vps/bench/images.js, qui suit les require() de proche en proche.
+COPY server.js telemetry.js llm.js ./
 RUN mkdir -p /app/data && chown -R node:node /app/data
 COPY public ./public
 
