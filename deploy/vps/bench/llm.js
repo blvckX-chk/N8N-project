@@ -329,7 +329,18 @@ function ecouter(f) {
       'la lecture des modèles ne consomme aucun jeton et ne se consigne pas',
       'journal inchangé : ' + avantJournal);
 
-    // ── 11. La passerelle dit de quelle image elle vient ─────────────────
+    // ── 11. L'hôte réellement joint est consigné ─────────────────────────
+    // « groq » est un identifiant de REGISTRE : il peut désigner un vrai
+    // fournisseur comme un substitut local. Un rapport de mesure qui ne note
+    // que l'identifiant ne permet pas de trancher — et le 10 décembre 2026,
+    // un relevé annonçait « groq » pour des appels partis vers 127.0.0.1.
+    const parAg = llm.etat().par_agent || {};
+    const unAgent = Object.keys(parAg).find(function (k) { return (parAg[k].ok || 0) > 0; });
+    check(unAgent && Object.keys(parAg[unAgent].hotes || {}).indexOf('127.0.0.1') >= 0,
+      'le journal consigne l\'hôte réellement joint, pas seulement le moteur',
+      unAgent ? (unAgent + ' → hôtes : ' + Object.keys(parAg[unAgent].hotes || {}).join(', ')) : 'aucun appel réussi');
+
+    // ── 12. La passerelle dit de quelle image elle vient ─────────────────
     process.env.FORGE_COMMIT = 'abc1234';
     check(llm.etat().build === 'abc1234',
       'l\'état annonce le commit dont l\'image est née',
@@ -339,7 +350,7 @@ function ecouter(f) {
       'une image non marquée l\'annonce, au lieu de laisser croire',
       'build = ' + JSON.stringify(llm.etat().build));
 
-    // ── 12. Un 404 rend la phrase du fournisseur ─────────────────────────
+    // ── 13. Un 404 rend la phrase du fournisseur ─────────────────────────
     // Elle était jetée : on annonçait « requête refusée (404) » en tenant
     // « The model X does not exist ». C'est la seule famille d'échecs où le
     // fournisseur désigne NOTRE faute, donc celle où ses mots valent le plus.

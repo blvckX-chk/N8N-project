@@ -247,6 +247,11 @@ function unAppel(moteur, profil, corps, timeoutMs) {
     let u;
     try { u = new URL(url); } catch (e) { return resolve({ ok: false, http: 0, message: 'URL invalide', ms: 0, modele: modele }); }
     const mod = u.protocol === 'https:' ? require('https') : require('http');
+    // L'hôte RÉELLEMENT appelé. Le journal ne notait que l'identifiant de
+    // registre : un rapport disait donc « groq » alors que la requête était
+    // partie vers un substitut local, et rien ne permettait de les
+    // distinguer. Un artefact de mesure doit être auditable.
+    const hote = u.hostname;
     const data = JSON.stringify(charge);
     const req = mod.request({
       host: u.hostname, port: u.port || (u.protocol === 'https:' ? 443 : 80),
@@ -260,17 +265,17 @@ function unAppel(moteur, profil, corps, timeoutMs) {
       r.on('end', function () {
         const ms = Date.now() - debut;
         if (r.statusCode >= 400) {
-          return resolve({ ok: false, http: r.statusCode, message: b.slice(0, 300), ms: ms, modele: modele });
+          return resolve({ ok: false, http: r.statusCode, message: b.slice(0, 300), ms: ms, modele: modele, hote: hote });
         }
         let j = null;
         try { j = JSON.parse(b); } catch (e) {
-          return resolve({ ok: false, http: r.statusCode, message: 'réponse illisible', ms: ms, modele: modele });
+          return resolve({ ok: false, http: r.statusCode, message: 'réponse illisible', ms: ms, modele: modele, hote: hote });
         }
         const contenu = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
         if (typeof contenu !== 'string' || !contenu.trim()) {
-          return resolve({ ok: false, http: r.statusCode, message: 'réponse vide', ms: ms, modele: modele });
+          return resolve({ ok: false, http: r.statusCode, message: 'réponse vide', ms: ms, modele: modele, hote: hote });
         }
-        resolve({ ok: true, http: r.statusCode, reponse: j, ms: ms, modele: modele,
+        resolve({ ok: true, http: r.statusCode, reponse: j, ms: ms, modele: modele, hote: hote,
           jetons: (j.usage && (j.usage.total_tokens || j.usage.completion_tokens)) || null });
       });
     });
@@ -319,6 +324,7 @@ async function chat(demande) {
     if (r.ok) {
       const entree = { ts: new Date().toISOString(), task_id: task_id, agent: agent, profil: profil,
         moteur: id, libelle: m.libelle, modele: r.modele, payant: !!m.payant,
+        hote: r.hote || null,
         statut: 'ok', ms: r.ms, jetons: r.jetons, tentatives_avant: tentatives.length };
       consigner(entree);
       return { ok: true, moteur: id, libelle: m.libelle, modele: r.modele, payant: !!m.payant,
@@ -361,10 +367,10 @@ function etat() {
   const parAgent = {};
   j.forEach(function (e) {
     const a = e.agent || 'inconnu';
-    if (!parAgent[a]) parAgent[a] = { appels: 0, ok: 0, echecs: 0, moteurs: {}, ms_total: 0, jetons: 0 };
+    if (!parAgent[a]) parAgent[a] = { appels: 0, ok: 0, echecs: 0, moteurs: {}, hotes: {}, ms_total: 0, jetons: 0 };
     const s = parAgent[a];
     s.appels++;
-    if (e.statut === 'ok') { s.ok++; s.moteurs[e.moteur] = (s.moteurs[e.moteur] || 0) + 1; s.ms_total += (e.ms || 0); s.jetons += (e.jetons || 0); }
+    if (e.statut === 'ok') { s.ok++; s.moteurs[e.moteur] = (s.moteurs[e.moteur] || 0) + 1; if (e.hote) s.hotes[e.hote] = (s.hotes[e.hote] || 0) + 1; s.ms_total += (e.ms || 0); s.jetons += (e.jetons || 0); }
     else s.echecs++;
   });
   return {

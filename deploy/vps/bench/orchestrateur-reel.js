@@ -225,6 +225,12 @@ function releve(avant, apres) {
       // Quel moteur a servi, et combien de fois chacun. Jamais déduit de
       // l'ordre configuré : relevé du journal.
       moteurs: parMoteur,
+      // L'hôte réellement joint. « groq » est un identifiant de registre : il
+      // peut désigner un vrai fournisseur comme un substitut local, et un
+      // rapport de mesure doit permettre de trancher.
+      hotes: Object.keys(y.hotes || {}).filter(function (h) {
+        return ((y.hotes[h] || 0) - ((x.hotes || {})[h] || 0)) > 0;
+      }),
       jetons: (y.jetons || 0) - (x.jetons || 0),
       ms: (y.ms_total || 0) - (x.ms_total || 0) });
   });
@@ -513,11 +519,12 @@ function estUnModele(url) {
       if (!servi.lignes.length) {
         console.log('  aucun appel consigné — les agents n\'ont pas emprunté la passerelle');
       } else {
-        console.log('Agent'.padEnd(32) + 'Appels'.padEnd(7) + 'Servis par'.padEnd(26) + 'Jetons');
+        console.log('Agent'.padEnd(30) + 'Appels'.padEnd(7) + 'Servis par'.padEnd(20) + 'Hôte joint'.padEnd(22) + 'Jetons');
         servi.lignes.forEach(function (l) {
           const qui = Object.keys(l.moteurs).map(function (id) { return id + '×' + l.moteurs[id]; }).join(' ');
-          console.log(String(l.agent).padEnd(32) + String(l.appels).padEnd(7)
-            + (qui || ('aucun — ' + l.echecs + ' échec(s)')).padEnd(26) + String(l.jetons || '—'));
+          console.log(String(l.agent).padEnd(30) + String(l.appels).padEnd(7)
+            + (qui || ('aucun — ' + l.echecs + ' échec(s)')).padEnd(20)
+            + (l.hotes.join(' ') || '—').padEnd(22) + String(l.jetons || '—'));
         });
         console.log('─'.repeat(78));
         console.log('  ' + servi.appels + ' appel(s) consigné(s) au total');

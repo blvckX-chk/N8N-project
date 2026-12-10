@@ -44,14 +44,23 @@ const NORM = { project_name: 'DiaspoKoli', resources: [{ name: 'trajet', name_pl
 const QA_LLM = { issues: [{ severity: 'medium', category: 'quality', file: 'server.js', description: 'x', evidence: "app.use(helmet(" }, { severity: 'high', category: 'security', file: 'server.js', description: 'inventée', evidence: 'eval(req.body)' }], coverage: 10, security_score: 10, quality_score: 10, verdict: 'FAIL', summary: 's' };
 const DOC_LLM = { agent: 'documentation', files: [{ path: 'README.md', content: '# DiaspoKoli\n\nApplication.' }], errors: [] };
 const ARCH_LLM = { agent: 'architect', artifacts: { project_name: 'DiaspoKoli', stack: 'Node.js / Express / SQLite', stores: { trajet: { store_name: 'trajets', required_fields: ['ville_depart'] } }, data_model: { trajet: { ville_depart: 'string' } }, priority_endpoints: [{ method: 'GET', path: '/trajets' }], mvp_scope: ['trajets'] } };
-function httpMock(mode) {
+function httpMock(mode, compteur) {
   return async (name, url, body) => {
     url = String(url || '');
     if (/osv\.dev/.test(url)) return { results: [] };
     if (/semgrep|\/scan/.test(url)) return { results: [], errors: [] };
     if (/chat\/completions|tchavi|groq|openai|mistral|anthropic/i.test(url) || /LLM|Mistral|HTTP Request/.test(name)) {
+      // Compter les appels de modèle. Sans ce compte, on ne peut pas
+      // distinguer « l'agent a appelé le modèle et a quand même dit PASS » de
+      // « l'agent n'a pas appelé le modèle, donc son PASS est honnête ».
+      // Accuser sans savoir si le chemin a été emprunté, c'est accuser à tort.
+      if (compteur) compteur.n++;
       if (mode === 'llm_down') return { __error: 'HTTP 503 (simulé)' };
       if (mode === 'llm_garbage') return LLM_OK('ceci n’est pas du JSON');
+      // Une réponse PARSABLE mais VIDE : le cas qui a ouvert la porte
+      // Go/No-Go le 10 décembre 2026 sur une revue qualité jamais faite.
+      // Un modèle silencieux ne doit pas valoir « rien à signaler ».
+      if (mode === 'llm_vide') return LLM_OK('{}');
       return LLM_OK(mode);
     }
     return { ok: true };
@@ -102,15 +111,36 @@ const AGENTS = {
     const fp = fs.readdirSync(W).find(x => x.startsWith(file.replace(/_V[\d.]+\.json$/, '').replace(/\.json$/, '')) && x.endsWith('.json')) || file;
     const wf = JSON.parse(fs.readFileSync(W + fp, 'utf8'));
     const allCases = Object.assign({}, cases, { vide: cases.vide || S({}), illisible: 'pas du json' });
-    const modes = llm ? [['llm_ok', llm], ['llm_down', 'llm_down'], ['llm_garbage', 'llm_garbage']] : [['-', null]];
+    const modes = llm ? [['llm_ok', llm], ['llm_down', 'llm_down'], ['llm_garbage', 'llm_garbage'], ['llm_vide', 'llm_vide']] : [['-', null]];
     report[label] = { workflow: wf.name, runs: [] };
     for (const [cname, body] of Object.entries(allCases)) for (const [mname, mode] of modes) {
       if (cname !== 'ok' && mname !== '-' && mname !== 'llm_ok') continue;
-      let r; try { r = await run(wf, null, { rawBody: body, http: httpMock(mode), helperHttp, env: {} }); } catch (e) { r = { crash: e.message, trace: [] }; }
+      const compteur = { n: 0 };
+      let r; try { r = await run(wf, null, { rawBody: body, http: httpMock(mode, compteur), helperHttp, env: {} }); } catch (e) { r = { crash: e.message, trace: [] }; }
       const resp = r.response || {}; const j = resp.json || resp;
-      report[label].runs.push({ cas: cname, llm: mname, crash: r.crash || null, agent: j.agent || null, _version: j._version || null, status: j.status || j.verdict || j.decision || j.operation || null, score: j.global_score != null ? j.global_score : null, degraded: j.degraded || j._llm_fallback || null, cles: Object.keys(j).slice(0, 14).join(','), fin: r.trace.slice(-2).join(' > '), apercu: JSON.stringify(j).slice(0, 160) });
+      report[label].runs.push({ cas: cname, llm: mname, appels_llm: compteur.n, crash: r.crash || null, agent: j.agent || null, _version: j._version || null, status: j.status || j.verdict || j.decision || j.operation || null, score: j.global_score != null ? j.global_score : null, degraded: j.degraded || j._llm_fallback || null, cles: Object.keys(j).slice(0, 14).join(','), fin: r.trace.slice(-2).join(' > '), apercu: JSON.stringify(j).slice(0, 160) });
     }
   }
+  // ── R5 : une réponse vide du modèle n'est jamais un succès ─────────────
+  // Le 10 décembre 2026, la QA rendait PASS sur un « {} » et la porte
+  // Go/No-Go s'ouvrait sur une revue qui n'avait pas eu lieu. Le garde-fou
+  // existant n'attrapait que l'illisible. On contrôle donc tous les agents
+  // qui appellent un modèle, sur le mode « vide ».
+  const vides = [];
+  Object.entries(report).forEach(function ([label, v]) {
+    if (label.charAt(0) === '_') return;
+    (v.runs || []).forEach(function (r) {
+      if (r.llm !== 'llm_vide') return;
+      // Un agent qui n'a pas appelé le modèle n'a rien à se reprocher : son
+      // PASS vient de son chemin déterministe.
+      if (!r.appels_llm) return;
+      if (String(r.status || '').toUpperCase() === 'PASS' && !r.degraded) {
+        vides.push(label + ' rend ' + r.status + ' sur une réponse vide du modèle');
+      }
+    });
+  });
+  report._pass_sur_reponse_vide = vides;
+
   // ── R6 : la version annoncée doit être celle du nom du workflow ─────────
   // La revue affirmait « 0 » sur cette mesure depuis le 24 novembre. Le
   // 7 décembre 2026, SIX agents annonçaient une version fausse — dont le
@@ -133,6 +163,12 @@ const AGENTS = {
   fs.writeFileSync(path.join(process.env.BENCH_OUT || __dirname, 'report.json'), JSON.stringify(report, null, 1));
   for (const [k, v] of Object.entries(report)) { if (k.charAt(0) === '_') continue; console.log('### ' + k + ' — ' + v.workflow); v.runs.forEach(x => console.log('  ' + (x.cas + '/' + x.llm).padEnd(22) + (x.crash ? 'CRASH ' + x.crash.slice(0, 90) : ('statut=' + x.status + ' score=' + x.score + ' v=' + x._version + (x.degraded ? ' dégradé' : '') + ' | fin: ' + x.fin)).slice(0, 200))); }
   console.log('');
+  if (vides.length) {
+    console.log('ÉCHEC — ' + vides.length + ' agent(s) rendent un succès sur une réponse VIDE du modèle (R5) :');
+    vides.forEach(x => console.log('  · ' + x));
+    process.exit(1);
+  }
+  console.log('R5 — aucun agent ne rend un succès sur une réponse vide du modèle');
   if (incoherentes.length) {
     console.log('ÉCHEC — ' + incoherentes.length + ' workflow(s) annoncent une version qui ne correspond pas à leur nom (R6) :');
     incoherentes.forEach(x => console.log('  · ' + x));

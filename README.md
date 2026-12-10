@@ -91,7 +91,7 @@ Au 6 décembre 2026, sur **quatorze cahiers des charges professionnels** passés
 production : **treize lectures sur quatorze couvrent leur document**, treize applications démarrent, passent leurs
 tests et résistent au DAST — et **la quatorzième est refusée avant génération**, parce que son document
 ne déclare aucun modèle de données. 7 interfaces sur 7 s'ouvrent et s'utilisent dans un vrai
-navigateur. **604 vérifications des douze bancs, 0 en échec** — total calculé par `revue.js` lui-même, et non recopié : il avait dérivé de trente unités avant qu'on le lui fasse additionner.
+navigateur. **605 vérifications des douze bancs, 0 en échec** — total calculé par `revue.js` lui-même, et non recopié : il avait dérivé de trente unités avant qu'on le lui fasse additionner.
 
 > Ce chiffre dépend de ce que le banc a sous la main, et la revue le dit maintenant ligne par ligne. Ici, `chaine.js` n'a pu lire que **11 conversions Markdown** (23 vérifications) au lieu des **14 PDF** du Drive, qui en donnent **393** — dernière mesure sur le corpus complet le 7 décembre 2026 — et `sources.js` a tourné sans réseau (16 au lieu de 18). Les cahiers des charges ne sont pas dans le dépôt : ils vivent dans le Drive, et `FORGE_SPECS_DIR` désigne leur dossier.
 

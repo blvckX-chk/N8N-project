@@ -1,581 +1,581 @@
 {
-  "name": "Agent Architect V5.19",
-  "nodes": [
-    {
-      "parameters": {
-        "httpMethod": "POST",
-        "path": "architect",
-        "responseMode": "responseNode",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2.1,
-      "position": [
-        -336,
-        -1040
-      ],
-      "id": "998bce75-0235-4f3a-ac41-0b60ed0aba1f",
-      "name": "Webhook",
-      "webhookId": "ee5597e5-674e-4df9-9df0-803bcb0fe8f9"
-    },
-    {
-      "parameters": {
-        "jsCode": "const data = $json;\nconst warnings = [];\nconst errors   = [];\n\n// Validation souple — ne jamais bloquer le pipeline, avertir seulement\n\n// 1. Champs obligatoires\nconst required = [\"agent\", \"stage\", \"artifacts\"];\nfor (const field of required) {\n  if (!data[field]) {\n    warnings.push('Champ manquant : ' + field);\n  }\n}\n\n// 2. Files — warning seulement si manquants ou insuffisants\nif (!Array.isArray(data.files) || data.files.filter(function(f){ return f && f.path && f.content; }).length < 3) {\n  warnings.push('Files insuffisants (' + (data.files?.length ?? 0) + ') — architecture.md, api_spec.json, data_model.md attendus');\n  // Compléter avec des fichiers minimaux pour ne pas bloquer la suite\n  if (!Array.isArray(data.files)) data.files = [];\n  const hasMd  = data.files.some(function(f){ return f && f.path === 'architecture.md'; });\n  const hasApi = data.files.some(function(f){ return f && f.path === 'api_spec.json'; });\n  const hasDm  = data.files.some(function(f){ return f && f.path === 'data_model.md'; });\n  if (!hasMd)  data.files.push({ path: 'architecture.md', content: '# Architecture\\n' + (data.summary || '') });\n  if (!hasApi) data.files.push({ path: 'api_spec.json',   content: JSON.stringify({ endpoints: data.artifacts?.priority_endpoints || [] }) });\n  if (!hasDm)  data.files.push({ path: 'data_model.md',   content: '# Modèle de données\\n' + JSON.stringify(data.artifacts?.data_model || {}) });\n}\n\n// 3. Artifacts — compléter les champs manquants avec des valeurs par défaut\nif (data.artifacts) {\n  data.artifacts.stack        = data.artifacts.stack        || 'Node.js / Express';\n  data.artifacts.architecture = data.artifacts.architecture || 'MVC';\n  data.artifacts.auth         = data.artifacts.auth         || 'none';\n  data.artifacts.database     = data.artifacts.database     || 'none';\n  data.artifacts.file_manifest = data.artifacts.file_manifest || ['server.js', 'package.json', '.env.example', 'frontend/index.html', 'frontend/style.css', 'frontend/app.js'];\n} else {\n  warnings.push('Artifacts manquants — structure minimale créée');\n  data.artifacts = { stack: 'Node.js / Express', architecture: 'MVC', auth: 'none', database: 'none', priority_endpoints: [], data_model: {}, stores: {}, file_manifest: [] };\n}\n\n// 4. Validation des enrichissements LLM (non bloquante)\nconst enrichmentWarnings = [];\nif (data.artifacts) {\n  if (data.artifacts.mvp_scope && typeof data.artifacts.mvp_scope !== 'string') {\n    data.artifacts.mvp_scope = String(data.artifacts.mvp_scope || '').substring(0, 300);\n    enrichmentWarnings.push('mvp_scope converti en string');\n  }\n  if (data.artifacts.deferred && !Array.isArray(data.artifacts.deferred)) {\n    data.artifacts.deferred = [];\n    enrichmentWarnings.push('deferred invalide — réinitialisé à []');\n  }\n  if (data.artifacts.abuse_cases && !Array.isArray(data.artifacts.abuse_cases)) {\n    data.artifacts.abuse_cases = [];\n    enrichmentWarnings.push('abuse_cases invalide — réinitialisé à []');\n  }\n  if (data.artifacts.priority_endpoints && !Array.isArray(data.artifacts.priority_endpoints)) {\n    data.artifacts.priority_endpoints = [];\n    enrichmentWarnings.push('priority_endpoints invalide — réinitialisé à []');\n  }\n}\n\nreturn [{\n  json: {\n    ...data,\n    warnings: [...(data.warnings ?? []), ...warnings, ...enrichmentWarnings],\n    errors:   [...(data.errors   ?? []), ...errors],\n    _validated: true,\n    _validated_at: new Date().toISOString()\n  }\n}];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2752,
-        -928
-      ],
-      "id": "a40ab7f7-9492-4df2-be0d-2dcdf882b204",
-      "name": "Validation structurelle"
-    },
-    {
-      "parameters": {
-        "jsCode": "\n// ── SÉCURITÉ : Anti-Prompt Injection + Limite taille ──────────────────────\nfunction sanitizeInput(text) {\n  if (!text || typeof text !== 'string') return text;\n  \n  // Limite taille : 50 000 chars max (environ 12 500 tokens)\n  if (text.length > 50000) {\n    text = text.substring(0, 50000) + '\\n[TRONQUÉ — limite 50K chars atteinte]';\n  }\n  \n  // Anti-prompt injection : neutraliser les tentatives d'override\n  const injectionPatterns = [\n    /ignore\\s+(all\\s+)?previous\\s+instructions?/gi,\n    /ignore\\s+(toutes?\\s+)?les?\\s+instructions?\\s+précédentes?/gi,\n    /you\\s+are\\s+now\\s+a/gi,\n    /tu\\s+es\\s+maintenant/gi,\n    /\\[SYSTEM\\]/gi,\n    /\\[INST\\]/gi,\n    /<\\|system\\|>/gi,\n    /\\[\\[reset\\]\\]/gi,\n  ];\n  \n  for (const pattern of injectionPatterns) {\n    text = text.replace(pattern, '[FILTRÉ]');\n  }\n  \n  return text;\n}\n\nconst raw = $input.first().json;\nlet body;\nif (raw.body && typeof raw.body === 'object') {\n  body = raw.body;\n} else if (typeof raw.body === 'string') {\n  try {\n    body = JSON.parse(raw.body.replace(/^=+/, '').trim());\n  } catch(e) {\n    // Corps non JSON valide — utiliser l'objet raw directement\n    body = raw;\n  }\n} else {\n  body = raw;\n}\n\nif (!body.task_id || !body.userRequest) {\n  return [{\n    json: {\n      error: true,\n      error_message: \"task_id et userRequest requis\",\n      timestamp: new Date().toISOString()\n    }\n  }];\n}\n\nreturn [{ json: { task_id: String(body.task_id), userRequest: sanitizeInput(String(body.userRequest)), environment: String(body.environment || 'staging'), language: String(body.language || 'javascript'), framework: String(body.framework || 'express'), improve_mode: body.improve_mode || false, project_name: body.project_name || '', structured_context: String(body.structured_context || ''), specs_context: sanitizeInput(String(body.specs_context || '')), improve_prompt: sanitizeInput(String(body.improve_prompt || '')), _deterministic_artifacts: body._deterministic_artifacts || null, existing_version: body.existing_version || null, next_version: body.next_version || null, existing_routes: body.existing_routes || [], existing_stores: body.existing_stores || {}, changelog_context: sanitizeInput(body.changelog_context || ''), timestamp: new Date().toISOString() } }];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        -176,
-        -1040
-      ],
-      "id": "03d8a7ef-093e-4500-8e5a-6008f16ae9d5",
-      "name": "Validation & normalisation de l’input"
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ Object.assign({ status: ($json.errors || []).length ? 'FAIL' : ($json.degraded ? 'WARN' : 'PASS') }, $json) }}",
-        "options": {
-          "responseCode": 200
-        }
-      },
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.5,
-      "position": [
-        3424,
-        -928
-      ],
-      "id": "3cbbc04c-d1a9-4a98-ac9d-080ef315c51c",
-      "name": "Respond to Webhook"
-    },
-    {
-      "parameters": {
-        "jsCode": "return [{\n  json: {\n    // La passerelle choisit le moteur : elle a besoin du PROFIL (quelle\n    // qualité de modèle), de l'agent et de la tâche, pour que le panel\n    // puisse dire quel moteur a réellement servi quel agent.\n    profil: 'code', agent: 'Architect', task_id: (typeof input !== 'undefined' && input && input.task_id) || (typeof inp !== 'undefined' && inp && inp.task_id) || null,\n    model: \"claude-sonnet-5\",\n    messages: [\n      { role: \"system\", content: \"Tu es un architecte logiciel expert. Retourne UNIQUEMENT un JSON valide.\" },\n      { role: \"user\",   content: $json.prompt }\n    ],\n    temperature: 0,\n    max_tokens: 5000\n  }\n}];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1024,
-        -672
-      ],
-      "id": "14a76b30-45e1-4a88-93ed-38061ebbd9e8",
-      "name": "Build Payload"
-    },
-    {
-      "parameters": {
-        "jsCode": "// Mode amélioration\nconst improveMode    = $json.improve_mode    || false;\nconst backendInstr   = $json.backend_instructions  || [];\nconst frontendInstr  = $json.frontend_instructions || [];\nconst specsContext       = $json.specs_context       || '';\nconst structuredContext = $json.structured_context  || '';\nconst existingRoutes = $json.existing_routes || [];\nconst existingStores = $json.existing_stores || {};\nconst changelogCtx = $json.changelog_context || '';\nconst existingVersion = $json.existing_version || '1.0';\nconst nextVersion = $json.next_version || '1.1';\n\n// RAG (couche 4) — récupère des specs de projets similaires déjà réalisés\n// (best-effort, non bloquant). Nourrit la COMPREHENSION du LLM, jamais le code.\nlet memorySection = '';\ntry {\n  const _q = String($json.specs_context || $json.userRequest || '').slice(0, 4000);\n  if (_q && !($json.improve_mode)) {\n    const _mem = await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'http://localhost:5678/webhook/agent-knowledge',\n      body: { operation: 'READ', kind: 'spec', query: _q, k: 3 },\n      json: true, timeout: 8000\n    });\n    const _entries = (_mem && (_mem.entries || _mem.results)) || [];\n    const _lines = _entries.filter(function(e){ return (e.score || 0) >= 0.75; })\n      .map(function(e, i){ return (i + 1) + '. ' + String(e.text || '').slice(0, 350) + (e.meta && e.meta.decision ? ' [issue: ' + e.meta.decision + ']' : ''); });\n    if (_lines.length) {\n      memorySection = 'MEMOIRE — PROJETS SIMILAIRES DEJA REALISES (inspiration, NON contraignant ; ne copie pas aveuglement) :\\n' + _lines.join('\\n') + '\\n\\n';\n    }\n  }\n} catch (e) { memorySection = ''; }\n\nconst improveSection = improveMode ? (\n  'MODE AMELIORATION — VERSION ' + existingVersion + ' -> ' + nextVersion + '\\n\\n' +\n  'ROUTES EXISTANTES A CONSERVER :\\n' +\n  (existingRoutes.map(r => r.method + ' ' + r.path).join('\\n') || 'aucune') +\n  '\\n\\nSTORES EXISTANTS A CONSERVER :\\n' +\n  (Object.keys(existingStores).join(', ') || 'aucun') +\n  '\\n\\nCODE EXISTANT (extrait) :\\n' +\n  changelogCtx.substring(0, 600) +\n  '\\n\\nREGLES STRICTES :\\n' +\n  '1. Conserver TOUTES les routes existantes\\n' +\n  '2. Ajouter uniquement ce que le prompt demande\\n' +\n  '3. Version cible : ' + nextVersion + '\\n' +\n  '4. NE PAS recréer depuis zero\\n' +\n  (backendInstr.length > 0 ? '\\nINSTRUCTIONS BACKEND (obligatoires) :\\n' + backendInstr.map(function(i){ return '  → ' + i; }).join('\\n') + '\\n' : '') +\n  (frontendInstr.length > 0 ? '\\nINSTRUCTIONS FRONTEND (obligatoires) :\\n' + frontendInstr.map(function(i){ return '  → ' + i; }).join('\\n') + '\\n' : '') +\n  '' +'5. Si le PDF de specs mentionne voyageurs/expéditeurs/acteurs, c\\'est la VISION, pas les routes API\\n' +'6. Les routes API sont CELLES DU CODE EXISTANT, pas les acteurs du document\\n\\n'\n) : '';\n\nreturn [{\n  json: {\n    prompt: `Tu es un architecte logiciel senior expert en conception de systèmes.\nTon rôle : analyser les besoins du projet, identifier les ressources métier, et définir un MVP réaliste.\n\nRÈGLE ABSOLUE : Retourne UNIQUEMENT un JSON valide. Zéro texte avant ou après.\n\nFORMAT DE SORTIE OBLIGATOIRE :\n{\n  \"agent\": \"architect\",\n  \"stage\": \"design\",\n  \"summary\": \"1 phrase décrivant le MVP concret\",\n  \"artifacts\": {\n    \"stack\": \"Node.js / Express\",\n    \"architecture\": \"MVC\",\n    \"auth\": \"jwt-cookie\",\n    \"database\": \"sqlite\",\n    \"file_manifest\": [\"server.js\", \"package.json\", \".env.example\", \"frontend/index.html\", \"frontend/style.css\", \"frontend/app.js\"],\n    \"priority_endpoints\": [\n      {\"method\": \"GET\",  \"path\": \"/health\",   \"description\": \"health check — retourne {status, uptime}\"},\n      {\"method\": \"POST\", \"path\": \"/RESSOURCE\", \"description\": \"créer une RESSOURCE (champs: CHAMP1, CHAMP2)\"},\n      {\"method\": \"GET\",  \"path\": \"/RESSOURCE\", \"description\": \"lister toutes les RESSOURCE\"}\n    ],\n    \"project_name\": \"Nom court du projet (1-3 mots max, ex: DiaspoKoli, PickUp, TodoApp)\",\n    \"mvp_scope\": \"Description claire du MVP en 1 phrase — mentionner la sécurité des données\",\n    \"data_model\": {\n      \"NOM_RESSOURCE_1\": {\n        \"id\": \"number\",\n        \"CHAMP_PROPRE_1\": \"string\",\n        \"CHAMP_PROPRE_2\": \"number\",\n        \"created_at\": \"string\"\n      },\n      \"NOM_RESSOURCE_2\": {\n        \"id\": \"number\",\n        \"CHAMP_PROPRE_A\": \"string\",\n        \"CHAMP_PROPRE_B\": \"number\",\n        \"created_at\": \"string\"\n      }\n    },\n    \"stores\": {\n      \"NOM_RESSOURCE_1\": {\n        \"store_name\": \"NOM_RESSOURCE_1_AU_PLURIEL\",\n        \"required_fields\": [\"CHAMP_OBLIGATOIRE_1\", \"CHAMP_OBLIGATOIRE_2\"]\n      },\n      \"NOM_RESSOURCE_2\": {\n        \"store_name\": \"NOM_RESSOURCE_2_AU_PLURIEL\",\n        \"required_fields\": [\"CHAMP_OBLIGATOIRE_A\"]\n      }\n    },\n    \"deferred\": []\n  },\n  \"files\": [\n    {\"path\": \"architecture.md\", \"content\": \"# Architecture\\n...\"},\n    {\"path\": \"api_spec.json\",   \"content\": \"{\\\"endpoints\\\": [...]}\"},\n    {\"path\": \"data_model.md\",   \"content\": \"# Modèle de données\\n...\"}\n  ],\n  \"warnings\": [],\n  \"errors\": []\n}\n\nRÈGLES STRICTES :\n\n1. DISTINGUER ACTEURS ET RESSOURCES MÉTIER — RÈGLE CRITIQUE\n\n   ACTEURS = personnes qui utilisent l'app (voyageur, expéditeur, admin, user, client)\n   RESSOURCES API = données échangées (trajet, reservation, paiement, commande, produit)\n\n   ⚠️ INTERDICTION ABSOLUE : NE JAMAIS créer des routes /voyageurs, /expéditeurs, /users, /clients\n   Ces mots désignent des ACTEURS, pas des ressources API dans un MVP sans auth.\n\n   RÈGLE : Les ressources API sont les TRANSACTIONS entre acteurs, pas les acteurs eux-mêmes.\n\n   Exemples CORRECTS :\n   - DiaspoKoli → acteurs: voyageur + expéditeur → ressources: /trajets + /reservations + /paiements\n   - E-commerce → acteurs: acheteur + vendeur → ressources: /produits + /commandes\n   - Livraison → acteurs: livreur + client → ressources: /livraisons + /colis\n   - Blog → acteurs: auteur + lecteur → ressources: /articles + /commentaires\n\n   Exemples INCORRECTS (à éviter absolument) :\n   - ❌ /voyageurs, /expéditeurs, /users, /clients (ce sont des acteurs)\n   - ❌ /actors, /members, /participants\n\n2. DATA_MODEL : UN OBJET PAR RESSOURCE\n   Chaque clé du data_model est un nom de ressource au singulier.\n   Les champs doivent refléter la réalité métier du projet, pas un template générique.\n   Ne JAMAIS mettre les mêmes champs dans deux ressources différentes.\n\n3. STORES : UN OBJET PAR RESSOURCE\n   store_name = nom au pluriel en minuscules (ex: \"tasks\", \"trips\", \"products\")\n   required_fields = champs obligatoires pour créer cette ressource (POST)\n   Ces champs doivent correspondre exactement aux champs du data_model correspondant.\n\n4. PRIORITY_ENDPOINTS : MAX 6 RESSOURCES (pas 6 endpoints)\n   Utiliser les vrais noms de ressources identifiés (pas /items, pas /resource)\n   GET /health toujours présent\n   POST + GET OBLIGATOIRES pour CHAQUE ressource retenue (jamais l'un sans l'autre)\n   Si le document décrit plus de 6 ressources métier distinctes, retenir les 6 plus centrales\n   au MVP et lister les autres dans \"deferred\" — NE JAMAIS produire une ressource avec\n   seulement POST ou seulement GET\n   PUT/:id et DELETE/:id seulement si explicitement demandés\n\n5. SCOPING RÉALISTE\n   \"mémoire\"/\"sans BDD\"/\"simple\" → database: \"none\"\n   Pas d'auth mentionnée → auth: \"none\"\n   Ne pas inventer des fonctionnalités non demandées\n\n6. PROJECT_NAME\n   Extraire le nom court du projet depuis le contexte (ex: \"DiaspoKoli\" pas \"marketplace peer-to-peer\")\n   Si le document mentionne un nom propre → utiliser ce nom\n   Sinon → nom descriptif court (max 3 mots)\n\n7. MVP_SCOPE\n   Toujours terminer par \"de manière sécurisée\" ou mentionner la sécurité\n   Ex: \"Créer une marketplace DiaspoKoli pour la réservation de kilos de bagage de manière sécurisée\"\n\n8. FILE_MANIFEST\n   Toujours inclure frontend/ si une interface est demandée\n   Ne lister que les fichiers réellement nécessaires\n\nINTERDIT :\n- Utiliser /items, /tasks, /resource comme nom générique si le projet a des entités spécifiques\n- Mettre les mêmes champs dans deux ressources différentes\n- Plus de 6 ressources dans priority_endpoints (regrouper les autres dans \"deferred\")\n- Produire une ressource avec POST sans GET ou GET sans POST\n- Texte hors JSON\n\n${improveSection}${memorySection}${structuredContext ? `INVARIANTS (OBLIGATOIRES — NE PAS MODIFIER) :\nLe Spec Normalizer a extrait la structure suivante depuis le document officiel.\nTu DOIS utiliser exactement ces routes, ressources et champs comme base.\nTu peux ENRICHIR (mvp_scope, deferred, abuse_cases, description) mais PAS modifier les endpoints ni les stores.\n\n${structuredContext}\n\n` : ''}${specsContext ? 'DOCUMENT DE SPECIFICATIONS COMPLET :\\n' + specsContext.substring(0, 24000) + '\\n\\n' : ''}PROMPT D\\'AMELIORATION :\n${$json.userRequest}\n\nSTACK : ${$json.language} / ${$json.framework}\nENVIRONNEMENT : ${$json.environment}`\n  }\n}];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        864,
-        -672
-      ],
-      "id": "8b5cd5aa-c0e3-4b80-9315-9afe2b2d5c28",
-      "name": "Build Prompt (Architect)"
-    },
-    {
-      "parameters": {
-        "jsCode": "return [{\n  json: {\n    agent:     $json.agent,\n    stage:     $json.stage,\n    summary:   $json.summary,\n    files:     $json.files,\n    artifacts: {\n      ...($json.artifacts || {}),\n      // Garantir que stores est toujours présent\n      stores: $json.artifacts?.stores || $json.stores || {}\n    },\n    warnings:  $json.warnings || [],\n    errors:    $json.errors   || [],\n    task_id:   $json.task_id  || \"unknown\"\n  }\n}];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2976,
-        -928
-      ],
-      "id": "641d42f2-072d-4ea4-a088-03750ea87706",
-      "name": "Format Final Output"
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.LLM_GATEWAY_URL || 'http://forge-panel:3001/llm/chat' }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            },
-            {
-              "name": "X-Forge-Token",
-              "value": "={{ $env.LLM_GATEWAY_TOKEN || \"\" }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/json",
-        "body": "={{ $json }}",
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "json"
-            }
-          },
-          "timeout": 300000
-        },
-        "authentication": "none"
-      },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1216,
-        -672
-      ],
-      "id": "22ecd8f3-b57c-4a7e-886a-bde973d6013e",
-      "name": "LLM - Architect (Mistral)",
-      "onError": "continueErrorOutput",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 3000
-    },
-    {
-      "parameters": {
-        "jsCode": "// ── Télémétrie LLM -> panel (crédits Tchavi, fournisseur, tokens) — ne bloque jamais ──\ntry {\n  const _tr = ($input.first() || {}).json || {};\n  if (_tr.choices) {\n    const _tu = _tr.usage || {};\n    const _tn = function (v) { return typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && !isNaN(+v) ? +v : undefined); };\n    const _tc = [_tr.credits_remaining, _tu.credits_remaining, _tr.tchavi && _tr.tchavi.credits_remaining,\n                 _tr.billing && _tr.billing.credits_remaining, _tr.credits && _tr.credits.remaining].map(_tn).find(function (v) { return v !== undefined; });\n    await this.helpers.httpRequest({\n      method: 'POST', url: ($env.PANEL_TELEMETRY_URL || 'http://forge-panel:3001/telemetry'),\n      body: { agent: 'architect', model: _tr.model || null,\n        provider: _tr.x_groq ? 'groq' : ((_tc !== undefined || /claude|gpt|^llama-3\\.3-70b$/i.test(_tr.model || '')) ? 'tchavi' : 'fallback'),\n        prompt_tokens: _tu.prompt_tokens || 0, completion_tokens: _tu.completion_tokens || 0, total_tokens: _tu.total_tokens || 0,\n        credits_remaining: (_tc === undefined ? null : _tc), ts: Date.now() },\n      json: true, timeout: 1500 });\n  }\n} catch (e) {}\n\n// Parse & Validate LLM Output — sécurisé contre les hallucinations\n\n// ── Plafonnement par ressource (et non par endpoint brut) ────────────────────\n// Garantit qu'aucune ressource n'est coupée en cours de route (ex: POST gardé,\n// GET perdu). Regroupe les endpoints par ressource dans leur ordre d'apparition,\n// conserve les MAX_RESOURCES premières ressources rencontrées avec TOUS leurs\n// endpoints, et supprime intégralement les ressources au-delà.\nconst MAX_RESOURCES = 6;\nfunction capEndpointsByResource(endpoints, maxResources) {\n  const health = endpoints.filter(function(ep) { return ep.path === '/health'; });\n  const rest = endpoints.filter(function(ep) { return ep.path !== '/health'; });\n  const resourceOrder = [];\n  rest.forEach(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    if (seg && resourceOrder.indexOf(seg) === -1) resourceOrder.push(seg);\n  });\n  const keptResources = resourceOrder.slice(0, maxResources);\n  const kept = rest.filter(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    return keptResources.indexOf(seg) !== -1;\n  });\n  return health.concat(kept);\n}\n\nlet task_id = 'unknown';\ntry {\n  task_id = $('Validation & normalisation de l’input').first().json.task_id || 'unknown';\n} catch(e) {}\n\n// ── 1. Parser la réponse Mistral ─────────────────────────────────────────────\nlet data = null;\nlet parseError = null;\n\ntry {\n  if ($json.choices?.[0]?.message?.content) {\n    const content = $json.choices[0].message.content;\n    const raw = typeof content === 'string' ? content : JSON.stringify(content);\n    // Nettoyer les backticks markdown que le LLM injecte parfois\n    const cleaned = raw.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n    data = JSON.parse(cleaned);\n  } else if ($json.agent) {\n    // Déjà parsé (chemin déterministe)\n    data = $json;\n  } else {\n    parseError = 'Format de réponse LLM inconnu — ni choices ni agent';\n  }\n} catch(e) {\n  parseError = 'JSON.parse échoué : ' + e.message + ' (réponse tronquée ou invalide)';\n}\n\n// ── 2. Fallback si parsing échoue ────────────────────────────────────────\nif (!data || parseError) {\n  return [{ json: {\n    agent: 'architect', stage: 'architecture', task_id,\n    summary: 'Erreur parsing LLM : ' + (parseError || 'données nulles'),\n    files: [\n      { path: 'architecture.md', content: '# Architecture\\n\\nErreur génération LLM.' },\n      { path: 'api_spec.json',   content: JSON.stringify({ endpoints: [] }) },\n      { path: 'data_model.md',   content: '{}' }\n    ],\n    artifacts: { stack: 'Node.js / Express', architecture: 'MVC', auth: 'none',\n      database: 'none', priority_endpoints: [], data_model: {}, stores: {},\n      mvp_scope: '', deferred: [], abuse_cases: [], project_name: '',\n      file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n    },\n    warnings: [parseError || 'Parsing échoué'],\n    errors:   [parseError || 'Parsing échoué']\n  }}];\n}\n\n// ── 3. Validation champ 'agent' ───────────────────────────────────────────\nif (!data.agent) data.agent = 'architect';\n\n// ── 4. Sanitiser les fichiers générés ────────────────────────────────────\nif (data.files && Array.isArray(data.files)) {\n  data.files = data.files.filter(function(f) {\n    return f && typeof f.path === 'string' && typeof f.content === 'string' &&\n           f.path.trim().length > 0 && f.content.trim().length > 0;\n  }).slice(0, 10);  // Max 10 fichiers\n}\n\n// ── 5. Sanitiser les artifacts ─────────────────────────────────────────────\nif (data.artifacts) {\n  const a = data.artifacts;\n\n  // project_name : string courte (max 50 chars, pas de caractères spéciaux dangereux)\n  a.project_name = (typeof a.project_name === 'string' && a.project_name.length > 0)\n    ? a.project_name.replace(/[<>\"'&;]/g, '').substring(0, 50).trim()\n    : '';\n\n  // mvp_scope : string (max 300 chars)\n  a.mvp_scope = (typeof a.mvp_scope === 'string')\n    ? a.mvp_scope.substring(0, 300)\n    : (typeof a.mvp_scope === 'object' ? JSON.stringify(a.mvp_scope).substring(0, 200) : '');\n\n  // priority_endpoints : tableau d'objets {method, path, description}\n  if (!Array.isArray(a.priority_endpoints)) {\n    a.priority_endpoints = [];\n  } else {\n    a.priority_endpoints = a.priority_endpoints\n      .filter(function(ep) {\n        return ep && typeof ep.method === 'string' && typeof ep.path === 'string' &&\n               ['GET','POST','PUT','PATCH','DELETE'].includes(ep.method.toUpperCase()) &&\n               ep.path.startsWith('/');\n      })\n      .map(function(ep) {\n        return { method: ep.method.toUpperCase(), path: ep.path.substring(0,100),\n                 description: typeof ep.description === 'string' ? ep.description.substring(0,200) : '' };\n      });\n    a.priority_endpoints = capEndpointsByResource(a.priority_endpoints, MAX_RESOURCES);  // Max 6 ressources, POST+GET jamais séparés\n  }\n\n  // data_model : objet dont les valeurs sont des objets de {field: type}\n  if (typeof a.data_model !== 'object' || Array.isArray(a.data_model) || a.data_model === null) {\n    a.data_model = {};\n  } else {\n    Object.keys(a.data_model).forEach(function(res) {\n      const model = a.data_model[res];\n      if (typeof model !== 'object' || model === null) {\n        a.data_model[res] = {};\n      } else {\n        // Vérifier les types : 'string'/'number'/'boolean' OU un objet enum\n        // { type:'enum', values:[...] } (P5, produit par le Spec Normalizer).\n        Object.keys(model).forEach(function(field) {\n          var _v = model[field];\n          var _isEnumObj = _v && typeof _v === 'object' && _v.type === 'enum' && Array.isArray(_v.values) && _v.values.length > 0;\n          if (_isEnumObj) {\n            a.data_model[res][field] = { type: 'enum', values: _v.values.map(String).slice(0, 12) };\n          } else if (!['string','number','boolean'].includes(_v)) {\n            a.data_model[res][field] = 'string';  // forcer string si type invalide\n          }\n        });\n      }\n    });\n  }\n\n  // stores : objet dont les valeurs ont store_name et required_fields[]\n  if (typeof a.stores !== 'object' || Array.isArray(a.stores) || a.stores === null) {\n    a.stores = {};\n  } else {\n    Object.keys(a.stores).forEach(function(res) {\n      const s = a.stores[res];\n      if (!s || typeof s !== 'object') {\n        a.stores[res] = { store_name: res + 's', required_fields: [] };\n      } else {\n        s.store_name     = typeof s.store_name === 'string' ? s.store_name : res + 's';\n        s.required_fields = Array.isArray(s.required_fields)\n          ? s.required_fields.filter(function(f){ return typeof f === 'string'; }).slice(0, 15)\n          : [];\n      }\n    });\n  }\n\n  // deferred : tableau de strings\n  a.deferred = Array.isArray(a.deferred)\n    ? a.deferred\n        .map(function(d) { return typeof d === 'string' ? d : (typeof d === 'object' && d.feature ? d.feature : JSON.stringify(d)); })\n        .filter(function(d) { return d.length > 0; })\n        .slice(0, 10)\n    : [];\n\n  // abuse_cases : tableau de strings\n  a.abuse_cases = Array.isArray(a.abuse_cases)\n    ? a.abuse_cases\n        .map(function(ac) { return typeof ac === 'string' ? ac : (typeof ac === 'object' && ac.name ? ac.name : JSON.stringify(ac)); })\n        .filter(function(ac) { return ac.length > 0; })\n        .slice(0, 8)\n    : [];\n\n  // Champs requis avec defaults\n  a.stack        = typeof a.stack === 'string'        ? a.stack        : 'Node.js / Express';\n  a.architecture = typeof a.architecture === 'string' ? a.architecture : 'MVC';\n  a.auth         = typeof a.auth === 'string'         ? a.auth         : 'none';\n  a.database     = typeof a.database === 'string'     ? a.database     : 'none';\n  a.file_manifest = Array.isArray(a.file_manifest)    ? a.file_manifest\n    : ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js'];\n}\n\n// P5 : réinjecter les enums détectés par le Spec Normalizer si le LLM les a\n// aplatis en 'string'. Source = field_enums ('resName.field' -> [valeurs]).\ntry {\n  var _srcFE = null;\n  try { _srcFE = $('Validation & normalisation de l’input').first().json.field_enums; } catch(e){}\n  if (!_srcFE) { try { _srcFE = $json.field_enums; } catch(e){} }\n  var _dm = data && data.artifacts && data.artifacts.data_model;\n  if (_srcFE && typeof _srcFE === 'object' && _dm) {\n    Object.keys(_srcFE).forEach(function(key){\n      var dot = key.indexOf('.'); if (dot < 0) return;\n      var _res = key.slice(0, dot), _fld = key.slice(dot + 1);\n      if (_dm[_res] && Object.prototype.hasOwnProperty.call(_dm[_res], _fld) && Array.isArray(_srcFE[key]) && _srcFE[key].length) {\n        _dm[_res][_fld] = { type: 'enum', values: _srcFE[key].map(String).slice(0, 12) };\n      }\n    });\n  }\n} catch(e){}\n\nreturn [{ json: { ...data, task_id } }];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2528,
-        -928
-      ],
-      "id": "f87153ef-5000-4847-9143-202609d16992",
-      "name": "Parse & Validate LLM Output"
-    },
-    {
-      "parameters": {
-        "jsCode": "return [{\n  json: {\n    _version:  '5.19',\n    agent:     $json.agent,\n    stage:     $json.stage,\n    summary:   $json.summary,\n    files:     $json.files,\n    artifacts: {\n      ...($json.artifacts || {}),\n      // Garantir que stores est toujours présent\n      stores: $json.artifacts?.stores || $json.stores || {}\n    },\n    warnings:  $json.warnings || [],\n    errors:    $json.errors   || [],\n    task_id:   $json.task_id  || \"unknown\"\n  }\n}];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3184,
-        -928
-      ],
-      "id": "e063e64e-1353-4ca5-84cc-de06b3cd3f27",
-      "name": "Format Standard Output"
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "b989d6f7-a436-46c1-bfc4-31557805c54f",
-              "leftValue": "={{ $json.choices && $json.choices[0] && $json.choices[0].message && $json.choices[0].message.content ? 'yes' : 'no' }}",
-              "rightValue": "yes",
-              "operator": {
-                "type": "string",
-                "operation": "equals",
-                "name": "filter.operator.equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "8517e572-8f5c-4c80-890b-5b3dbc93bc89",
-      "name": "IF Groq Key1 Valid?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        1600,
-        -832
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.LLM_GATEWAY_URL || 'http://forge-panel:3001/llm/chat' }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            },
-            {
-              "name": "X-Forge-Token",
-              "value": "={{ $env.LLM_GATEWAY_TOKEN || \"\" }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/json",
-        "body": "={{ $json }}",
-        "options": {
-          "timeout": 180000
-        },
-        "authentication": "none"
-      },
-      "id": "3ea8e532-aa62-4f86-9747-1dffc2ae9b64",
-      "name": "LLM - Architect Retry",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1808,
-        -560
-      ],
-      "onError": "continueErrorOutput",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 3000,
-      "notes": "Failover gratuit (Groq par défaut). Variables : FALLBACK_LLM_URL, FALLBACK_LLM_KEY (sinon GROQ_API_KEY), FALLBACK_LLM_MODEL."
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "63760230-83c0-4e61-80c8-13407a8c49c9",
-              "leftValue": "={{ $json.choices && $json.choices[0] && $json.choices[0].message && $json.choices[0].message.content ? 'yes' : 'no' }}",
-              "rightValue": "yes",
-              "operator": {
-                "type": "string",
-                "operation": "equals",
-                "name": "filter.operator.equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "6c51f92e-8c3b-4580-8be0-7ebf09d2042b",
-      "name": "IF Groq Key2 Valid?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        2144,
-        -624
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Fallback Architect : Mistral indisponible\n\n// ── Plafonnement par ressource (identique à Parse & Validate LLM Output) ─────\nconst MAX_RESOURCES = 6;\nfunction capEndpointsByResource(endpoints, maxResources) {\n  const health = endpoints.filter(function(ep) { return ep.path === '/health'; });\n  const rest = endpoints.filter(function(ep) { return ep.path !== '/health'; });\n  const resourceOrder = [];\n  rest.forEach(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    if (seg && resourceOrder.indexOf(seg) === -1) resourceOrder.push(seg);\n  });\n  const keptResources = resourceOrder.slice(0, maxResources);\n  const kept = rest.filter(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    return keptResources.indexOf(seg) !== -1;\n  });\n  return health.concat(kept);\n}\n\n// Lit structured_context depuis Build Payload (flux direct, fiable)\nlet sc = '';\nlet task_id = 'unknown';\n\ntry {\n  const bp = $('Build Payload').first().json;\n  sc      = bp._structured_context || '';\n  task_id = bp._task_id            || 'unknown';\n} catch(e) {}\n\n// Fallback 2 : depuis Validation & normalisation de l'input\nif (!sc) {\n  try {\n    const vn = $('\\u2018Validation & normalisation de l\\u2019input\\u2019') ||\n               $('Validation & normalisation de l\\u2019input');\n    const vnData = vn ? vn.first().json : {};\n    sc      = vnData.structured_context || '';\n    task_id = task_id !== 'unknown' ? task_id : (vnData.task_id || 'unknown');\n  } catch(e) {}\n}\n\nlet artifacts = {\n  stack: 'Node.js / Express', architecture: 'MVC', auth: 'none', database: 'none',\n  priority_endpoints: [], data_model: {}, stores: {}, project_name: 'Application',\n  mvp_scope: '', deferred: [],\n  file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n};\n\nif (sc && sc.length > 10) {\n  try {\n    const norm = JSON.parse(sc);\n    const resources = Array.isArray(norm.resources) ? norm.resources : [];\n    const routes    = Array.isArray(norm.routes)    ? norm.routes    : [];\n    const pn        = norm.project_name             || 'Application';\n\n    const endpoints = [{ method: 'GET', path: '/health', description: 'health check' }];\n    routes.filter(r => r.path !== '/health').forEach(r => {\n      endpoints.push({ method: r.method, path: r.path, description: r.description || r.path });\n    });\n\n    const dataModel = {};\n    const stores    = {};\n    resources.forEach(res => {\n      const resName = res.name || res.name_plural;\n      const fields  = Object.assign({ id: 'number', created_at: 'string' }, res.fields || {});\n      dataModel[resName] = fields;\n      stores[resName] = {\n        store_name: res.name_plural || (resName + 's'),\n        required_fields: res.required_fields || Object.keys(res.fields || {}).filter(k => !['id','created_at'].includes(k))\n      };\n    });\n\n    artifacts = {\n      stack: 'Node.js / Express', architecture: 'MVC', auth: 'none', database: 'none',\n      project_name: pn,\n      mvp_scope: 'MVP ' + pn + ' — généré en mode fallback déterministe',\n      priority_endpoints: capEndpointsByResource(endpoints, MAX_RESOURCES),\n      data_model: dataModel, stores: stores, deferred: [],\n      file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n    };\n  } catch(e) { /* sc invalide */ }\n}\n\nreturn [{\n  json: {\n    degraded: true, // P1 : LLM indisponible, artifacts déterministes\n    agent: 'architect', stage: 'architecture', task_id,\n    summary: artifacts.project_name + ' — architecture (fallback déterministe)',\n    files: [\n      { path: 'architecture.md', content: '# ' + artifacts.project_name + '\\n\\nFallback déterministe.' },\n      { path: 'api_spec.json',   content: JSON.stringify({ endpoints: artifacts.priority_endpoints }) },\n      { path: 'data_model.md',   content: JSON.stringify(artifacts.data_model, null, 2) }\n    ],\n    artifacts,\n    warnings: ['Mistral indisponible — artifacts construits depuis spec normalisée'],\n    errors:   []\n  }\n}];"
-      },
-      "id": "7f4bb31e-b661-463b-b5b1-b84c8cb555cc",
-      "name": "Architect Fallback Error",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2800,
-        -416
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Build Deterministic Artifacts\n// Si structured_context est valide, construire les artifacts SANS appel LLM\n// Sinon, passer au chemin LLM normal\n\n// ── Plafonnement par ressource (identique aux autres nœuds du pipeline) ──────\nconst MAX_RESOURCES = 8;\nfunction capEndpointsByResource(endpoints, maxResources) {\n  const health = endpoints.filter(function(ep) { return ep.path === '/health'; });\n  const rest = endpoints.filter(function(ep) { return ep.path !== '/health'; });\n  const resourceOrder = [];\n  rest.forEach(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    if (seg && resourceOrder.indexOf(seg) === -1) resourceOrder.push(seg);\n  });\n  const keptResources = resourceOrder.slice(0, maxResources);\n  const kept = rest.filter(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    return keptResources.indexOf(seg) !== -1;\n  });\n  return health.concat(kept);\n}\n\n// ════════════════════════════════════════════════════════════════════════════\n// DÉCISIONS D'ARCHITECTURE — ce que l'agent apportait jusqu'ici : rien\n// ----------------------------------------------------------------------------\n// L'Architect convertissait mécaniquement ressources → stores et endpoints.\n// Aucune décision : ni index, ni unicité, ni cardinalité. Son `architecture.md`\n// contenait UNE phrase, son `api_spec.json` était une liste d'URL, et aucun de\n// ces fichiers n'atteignait même le livrable.\n//\n// Il porte maintenant trois décisions, toutes déterministes et toutes DÉCLARÉES\n// avec leur motif — pour qu'un humain puisse en contester chacune :\n//\n//   1. Index : clés étrangères et colonne propriétaire. Sans eux, chaque\n//      jointure est un balayage complet de table.\n//   2. Unicité : les identifiants naturels (un numéro de compte ne peut pas\n//      désigner deux comptes). C'est une décision discutable, donc elle est\n//      écrite noir sur blanc plutôt que supposée.\n//   3. Cardinalités : déduites des clés étrangères, et documentées.\n// ════════════════════════════════════════════════════════════════════════════\n\n// Un identifiant naturel porte un nom qui le dit. La liste est volontairement\n// étroite : mieux vaut manquer une unicité que la décréter à tort, car une\n// contrainte abusive fait échouer une écriture légitime en production.\nvar IDENT_RE = /^(numero|num|no|reference|ref|code|matricule|immatriculation|iban|siret|siren|ninea|rccm|identifiant|slug|email|imei|serie|serial)(_|$)/;\nvar IDENT_SUFFIX_RE = /(_numero|_reference|_code|_matricule|_unique)$/;\n\nfunction _decideUnique(resName, storeName, fields, requiredFields, businessRules) {\n  var decided = [];\n  var reasons = {};\n  var noms = Object.keys(fields || {});\n\n  // Une MESURE n'est jamais un identifiant naturel. Deux opérations peuvent\n  // porter le même montant, deux crédits la même durée, deux articles le même\n  // prix. Mesuré le 5/12/2026 : une règle disant « toute opération d'un montant\n  // égal ou supérieur à 15 000 000 F CFA est signalée » a fait décréter\n  // `operations.montant` unique, et la deuxième écriture légitime a reçu un 409.\n  // C'est exactement le risque annoncé plus haut : une contrainte abusive est\n  // pire que son absence.\n  var MESURE_RE = /^(montant|prix|tarif|cout|co[ûu]t|somme|total|solde|quantit[ée]|nombre|nb|taux|duree|dur[ée]e|delai|d[ée]lai|poids|volume|surface|distance|note|score|age|annee|ann[ée]e|mois|jour|heure|temps|pourcentage|seuil|plafond|minimum|maximum|valeur)(_|$)/i;\n  function estUneMesure(f, spec) {\n    var type = (spec && typeof spec === 'object') ? spec.type : spec;\n    if (MESURE_RE.test(f)) return true;\n    // Un nombre sans nom d'identifiant est une grandeur, pas une clé.\n    if (type === 'number' && !IDENT_RE.test(f) && !IDENT_SUFFIX_RE.test(f)) return true;\n    return false;\n  }\n\n  // a) Nom du champ : un identifiant naturel.\n  noms.forEach(function (f) {\n    if (f === 'id' || f === 'created_at' || /_id$/.test(f)) return;   // clés techniques\n    var t = fields[f];\n    var type = (t && typeof t === 'object') ? t.type : t;\n    if (type === 'enum' || type === 'boolean') return;                // une énumération se répète\n    if (estUneMesure(f, t)) return;                                   // une grandeur se répète\n    if (IDENT_RE.test(f) || IDENT_SUFFIX_RE.test(f)) {\n      decided.push(f);\n      reasons[f] = 'nom de champ désignant un identifiant naturel';\n    }\n  });\n\n  // b) Une règle métier qui le dit explicitement l'emporte sur la convention.\n  // Le texte d'une règle est écrit en français (« le numéro de compte est\n  // unique ») alors que le champ s'appelle `numero_compte` : comparer\n  // littéralement ne trouvait rien. On compare donc sans accents, et on exige\n  // que TOUS les mots du nom de champ figurent dans la règle.\n  function _plat(s) {\n    return String(s).toLowerCase()\n      .replace(/[àâäá]/g, 'a').replace(/[éèêë]/g, 'e').replace(/[îïí]/g, 'i')\n      .replace(/[ôöó]/g, 'o').replace(/[ûüú]/g, 'u').replace(/ç/g, 'c')\n      .replace(/[^a-z0-9]+/g, ' ');\n  }\n  (businessRules || []).forEach(function (r) {\n    var txt = String((r && (r.rule || r.text || r)) || '');\n    if (!/\\bunique|ne peut (pas )?(être )?(attribué|utilisé|réutilisé)|un seul\\b|deux fois/i.test(txt)) return;\n    var bas = ' ' + _plat(txt) + ' ';\n    // La règle doit nommer la ressource, sinon on ne devine pas : une règle mal\n    // comprise vaut moins qu'une règle ignorée.\n    if (bas.indexOf(' ' + _plat(resName) + ' ') < 0 && bas.indexOf(' ' + _plat(storeName) + ' ') < 0) return;\n    noms.forEach(function (f) {\n      if (f === 'id' || f === 'created_at' || /_id$/.test(f)) return;\n      if (estUneMesure(f, fields[f])) return;\n      var mots = _plat(f).split(' ').filter(Boolean);\n      if (!mots.length || !mots.every(function (m) { return bas.indexOf(' ' + m + ' ') >= 0; })) return;\n      // Le mot qui dit l'unicité doit se trouver PRÈS du nom de champ. Sans\n      // cette condition, n'importe quelle règle citant le champ et contenant\n      // « unique » ailleurs dans la phrase décrétait l'unicité — ce qui, pour un\n      // champ d'un seul mot comme « montant », arrive tout le temps.\n      var pos = bas.indexOf(' ' + mots[mots.length - 1] + ' ');\n      var fenetre = bas.slice(Math.max(0, pos - 70), pos + 70 + mots.join(' ').length);\n      if (!/\\bunique|ne peut (pas )?(etre )?(attribue|utilise|reutilise)|un seul\\b|deux fois|jamais deux/.test(fenetre)) return;\n      // Une règle métier explicite est une preuve plus forte qu'une convention\n      // de nom : elle écrase donc le motif, même si le champ était déjà retenu.\n      if (decided.indexOf(f) < 0) decided.push(f);\n      reasons[f] = 'règle métier : « ' + txt.replace(/\\s+/g, ' ').slice(0, 110) + ' »';\n    });\n  });\n\n  return { fields: decided, reasons: reasons };\n}\n\n// ── Quatrième décision : quelles ressources sont LISIBLES PAR TOUS ─────────\n// Le générateur Backend prenait cette décision seul, au moment de la\n// génération, et en silence : une ressource racine référencée par d'autres et\n// sans donnée nominative perdait son filtre propriétaire. Le DAST dynamique l'a\n// constatée comme une faille d'accès le 5/12/2026 (A01-IDOR sur `categories` et\n// `institutions`) — et il avait raison de la signaler, puisque rien ne lui\n// disait que c'était voulu.\n//\n// L'heuristique elle-même est défendable : un catalogue de produits est fait\n// pour être lu. Mais c'est une DÉCISION D'ARCHITECTURE, pas un détail de\n// génération : elle doit être prise ici, écrite avec son motif, et vérifiable.\n// Une ressource rendue publique par erreur expose toutes ses lignes.\nvar PUBLIQUE_RE = /^(produits?|articles?|catalogues?|offres?|annonces?|trajets?|avis?|commentaires?|categories?|cat[ée]gories?|crit[èe]res?|bar[èe]mes?|tarifs?|references?|r[ée]f[ée]rentiels?)$/i;\nvar PRIVEE_RE = /(kyc|verif|transaction|paiement|payment|facture|document|message|notification|profil|litige|signalement|reclamation|compte|credit|membre|client|titulaire|personne|dossier|institution|agence)/i;\nvar PII_RE = /(email|courriel|mail|telephone|tel|phone|adresse|address|naissance|piece|identite|nom|prenom)/i;\n\nfunction _decideShared(resources, stores, dataModel) {\n  var partage = {}, motifs = {};\n  var refs = {};\n  // Qui est référencé par qui, d'après les clés étrangères.\n  resources.forEach(function (r) {\n    Object.keys(dataModel[r.name] || {}).forEach(function (f) {\n      if (!/_id$/.test(f) || f === 'user_id') return;\n      refs[f.replace(/_id$/, '').toLowerCase()] = true;\n    });\n  });\n  resources.forEach(function (r) {\n    var sn = (stores[r.name] || {}).store_name || (r.name + 's');\n    var fields = dataModel[r.name] || {};\n    var aUnParent = Object.keys(fields).some(function (f) { return /_id$/.test(f) && f !== 'user_id'; });\n    var estReferencee = !!refs[String(r.name).toLowerCase()] || !!refs[String(sn).toLowerCase().replace(/s$/, '')];\n    var aDesDonneesNominatives = Object.keys(fields).some(function (f) { return PII_RE.test(f); });\n\n    if (aUnParent) return;                                   // ce n'est pas une racine\n    if (PRIVEE_RE.test(sn) || PRIVEE_RE.test(r.name)) return; // nature privée\n    if (aDesDonneesNominatives) return;                      // porte des données nominatives\n    if (!estReferencee && !PUBLIQUE_RE.test(sn)) return;     // ni référencée, ni publique par nom\n\n    partage[sn] = true;\n    motifs[sn] = 'ressource racine ' + (estReferencee ? 'référencée par d\\'autres ressources' : 'au nom de catalogue')\n      + ', sans donnée nominative : lisible par tous les comptes authentifiés, modifiable par son auteur seul';\n  });\n  return { shared: partage, reasons: motifs };\n}\n\nfunction _buildDecisions(resources, stores, dataModel, businessRules) {\n  var indexes = [];\n  var unique = {};\n  var uniqueReasons = {};\n  var cardinalities = [];\n  var part = _decideShared(resources, stores, dataModel);\n\n  // Nom de store depuis un nom singulier, pour résoudre une clé étrangère.\n  var bySingular = {};\n  resources.forEach(function (r) {\n    bySingular[String(r.name).toLowerCase()] = (stores[r.name] || {}).store_name || (r.name + 's');\n  });\n\n  resources.forEach(function (r) {\n    var sn = (stores[r.name] || {}).store_name || (r.name + 's');\n    var fields = dataModel[r.name] || {};\n\n    // ── Index ───────────────────────────────────────────────────────────\n    indexes.push({ store: sn, columns: ['user_id'], reason: 'colonne propriétaire : toute lecture filtre dessus' });\n    Object.keys(fields).forEach(function (f) {\n      if (!/_id$/.test(f) || f === 'user_id') return;\n      indexes.push({ store: sn, columns: [f], reason: 'clé étrangère : sans index, chaque jointure balaie la table entière' });\n\n      // ── Cardinalité ───────────────────────────────────────────────────\n      var parent = f.replace(/_id$/, '');\n      var parentStore = bySingular[parent.toLowerCase()] || (parent + 's');\n      var obligatoire = (requiredOf(r) || []).indexOf(f) >= 0;\n      cardinalities.push({\n        from: parentStore, to: sn,\n        kind: obligatoire ? '1—N' : '0..1—N',\n        via: f,\n        reason: obligatoire\n          ? 'clé étrangère obligatoire : tout ' + singular(sn) + ' appartient à un ' + parent\n          : 'clé étrangère facultative : un ' + singular(sn) + ' peut exister sans ' + parent\n      });\n    });\n\n    // ── Unicité ─────────────────────────────────────────────────────────\n    var u = _decideUnique(r.name, sn, fields, requiredOf(r), businessRules);\n    if (u.fields.length) {\n      unique[sn] = u.fields;\n      uniqueReasons[sn] = u.reasons;\n      u.fields.forEach(function (f) {\n        indexes.push({ store: sn, columns: [f], unique: true, reason: 'unicité : ' + u.reasons[f] });\n      });\n    }\n  });\n\n  function requiredOf(r) { return (stores[r.name] || {}).required_fields || r.required_fields || []; }\n  function singular(s) { return String(s).replace(/ies$/, 'y').replace(/s$/, ''); }\n\n  return { indexes: indexes, unique: unique, unique_reasons: uniqueReasons, cardinalities: cardinalities,\n    shared: part.shared, shared_reasons: part.reasons };\n}\n\n\n// ════════════════════════════════════════════════════════════════════════════\n// LIVRABLES D'ARCHITECTURE — openapi.json et architecture.md déterministes\n// ----------------------------------------------------------------------------\n// Avant : `architecture.md` contenait une phrase, `api_spec.json` une liste\n// d'URL, et aucun des deux n'atteignait le livrable. Un jury ne peut rien\n// faire de cela.\n// ════════════════════════════════════════════════════════════════════════════\n\nfunction _jsonType(t) {\n  var spec = (t && typeof t === 'object') ? t : { type: t };\n  var out = {};\n  if (spec.type === 'enum' && Array.isArray(spec.values)) { out.type = 'string'; out.enum = spec.values; return out; }\n  if (spec.type === 'number') {\n    out.type = 'number';\n    if (spec.min != null) out.minimum = spec.min;\n    if (spec.max != null) out.maximum = spec.max;\n    return out;\n  }\n  if (spec.type === 'date') { out.type = 'string'; out.format = 'date'; return out; }\n  if (spec.type === 'boolean') { out.type = 'boolean'; return out; }\n  out.type = 'string';\n  return out;\n}\n\nfunction _buildOpenApi(pn, resources, stores, dataModel, endpoints, decisions, roles) {\n  var schemas = {};\n  resources.forEach(function (r) {\n    var sn = (stores[r.name] || {}).store_name || (r.name + 's');\n    var fields = dataModel[r.name] || {};\n    var props = {}, required = [];\n    Object.keys(fields).forEach(function (f) { props[f] = _jsonType(fields[f]); });\n    ((stores[r.name] || {}).required_fields || []).forEach(function (f) { if (props[f]) required.push(f); });\n    // Les champs imposés par le serveur sont en lecture seule : les proposer en\n    // écriture ferait croire à un client qu'il peut les fixer.\n    ((stores[r.name] || {}).server_fields || []).forEach(function (f) { if (props[f]) props[f].readOnly = true; });\n    if (props.id) props.id.readOnly = true;\n    if (props.created_at) { props.created_at.readOnly = true; props.created_at.format = 'date-time'; }\n    (decisions.unique[sn] || []).forEach(function (f) {\n      if (props[f]) props[f].description = 'Unique. ' + ((decisions.unique_reasons[sn] || {})[f] || '');\n    });\n    schemas[r.name] = { type: 'object', properties: props, required: required };\n  });\n\n  schemas.Erreur = { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] };\n\n  var paths = {};\n  endpoints.forEach(function (ep) {\n    var p = String(ep.path).replace(/:([a-zA-Z_]+)/g, '{$1}');\n    var seg = String(ep.path).replace(/^\\//, '').split('/')[0];\n    var res = resources.filter(function (r) {\n      return ((stores[r.name] || {}).store_name || (r.name + 's')) === seg;\n    })[0];\n    var ref = res ? { $ref: '#/components/schemas/' + res.name } : null;\n    var m = String(ep.method || 'GET').toLowerCase();\n    paths[p] = paths[p] || {};\n\n    var op = { summary: ep.description || (ep.method + ' ' + ep.path), responses: {} };\n    if (p !== '/health') op.security = [{ cookieAuth: [] }];\n\n    if (/\\{[a-zA-Z_]+\\}/.test(p)) {\n      op.parameters = (p.match(/\\{([a-zA-Z_]+)\\}/g) || []).map(function (x) {\n        return { name: x.slice(1, -1), 'in': 'path', required: true, schema: { type: 'integer' } };\n      });\n    }\n    if ((m === 'post' || m === 'put' || m === 'patch') && ref) {\n      op.requestBody = { required: true, content: { 'application/json': { schema: ref } } };\n    }\n    if (m === 'get' && ref && !/\\{/.test(p)) {\n      op.responses['200'] = { description: 'Liste', content: { 'application/json': { schema: { type: 'array', items: ref } } } };\n    } else if (m === 'delete') {\n      op.responses['200'] = { description: 'Supprimé' };\n    } else if (ref) {\n      op.responses[m === 'post' ? '201' : '200'] = { description: 'Enregistrement', content: { 'application/json': { schema: ref } } };\n    } else {\n      op.responses['200'] = { description: 'OK' };\n    }\n    if (p !== '/health') {\n      op.responses['401'] = { description: 'Session absente ou invalide', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n      op.responses['403'] = { description: 'Enregistrement d\\'un autre titulaire, ou rôle insuffisant', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n    }\n    if (m === 'post' || m === 'put' || m === 'patch') {\n      op.responses['400'] = { description: 'Entrée invalide', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n      if (ref && (decisions.unique[seg] || []).length) {\n        op.responses['409'] = { description: 'Conflit d\\'unicité sur : ' + (decisions.unique[seg] || []).join(', '),\n          content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n      }\n    }\n    if (/\\{/.test(p)) {\n      op.responses['404'] = { description: 'Introuvable', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n    }\n    paths[p][m] = op;\n  });\n\n  return {\n    openapi: '3.1.0',\n    info: {\n      title: pn, version: '1.0.0',\n      description: 'Interface produite par l\\'agent Architect de Forge IA, de façon déterministe, '\n        + 'depuis la spécification normalisée. Les codes de réponse reflètent le comportement '\n        + 'réellement généré, y compris les 401/403 du contrôle d\\'accès et les 409 d\\'unicité.'\n    },\n    servers: [{ url: '/', description: 'Même origine que l\\'interface' }],\n    components: {\n      schemas: schemas,\n      securitySchemes: {\n        cookieAuth: { type: 'apiKey', 'in': 'cookie', name: 'token',\n          description: 'Jeton JWT posé par POST /api/login, en cookie HttpOnly' }\n      }\n    },\n    security: [{ cookieAuth: [] }],\n    paths: paths,\n    'x-roles': roles || []\n  };\n}\n\nfunction _buildArchitectureMd(pn, resources, stores, dataModel, endpoints, decisions, norm, omitted) {\n  var L = [];\n  var sn = function (r) { return (stores[r.name] || {}).store_name || (r.name + 's'); };\n\n  L.push('# Architecture — ' + pn);\n  L.push('');\n  L.push('Document produit **de façon déterministe** depuis la spécification normalisée :');\n  L.push('aucun appel à un modèle de langage n\\'intervient ici, donc deux générations à partir');\n  L.push('du même document donnent la même architecture.');\n  L.push('');\n\n  L.push('## Pile technique');\n  L.push('');\n  L.push('| Élément | Choix |');\n  L.push('|---|---|');\n  L.push('| Exécution | Node.js, Express |');\n  L.push('| Base de données | SQLite (fichier local, better-sqlite3) |');\n  L.push('| Authentification | JWT en cookie HttpOnly, mots de passe hachés (bcrypt) |');\n  L.push('| Interface | page unique servie par le même serveur (pas d\\'origine tierce) |');\n  L.push('');\n\n  L.push('## Ressources et champs');\n  L.push('');\n  resources.forEach(function (r) {\n    var fields = dataModel[r.name] || {};\n    var req = (stores[r.name] || {}).required_fields || [];\n    var srv = (stores[r.name] || {}).server_fields || [];\n    var uq = decisions.unique[sn(r)] || [];\n    L.push('### ' + sn(r));\n    L.push('');\n    L.push('| Champ | Type | Obligatoire | Imposé par le serveur | Unique |');\n    L.push('|---|---|---|---|---|');\n    Object.keys(fields).forEach(function (f) {\n      var t = fields[f];\n      var ty = (t && typeof t === 'object')\n        ? (t.type === 'enum' ? 'énumération (' + (t.values || []).join(', ') + ')'\n          : t.type + (t.min != null ? ', min ' + t.min : '') + (t.max != null ? ', max ' + t.max : ''))\n        : String(t);\n      L.push('| `' + f + '` | ' + ty + ' | ' + (req.indexOf(f) >= 0 ? 'oui' : '—')\n        + ' | ' + (srv.indexOf(f) >= 0 ? 'oui' : '—') + ' | ' + (uq.indexOf(f) >= 0 ? 'oui' : '—') + ' |');\n    });\n    L.push('');\n  });\n\n  L.push('## Relations');\n  L.push('');\n  if (decisions.cardinalities.length) {\n    L.push('| Parent | Cardinalité | Enfant | Clé | Motif |');\n    L.push('|---|---|---|---|---|');\n    decisions.cardinalities.forEach(function (c) {\n      L.push('| ' + c.from + ' | ' + c.kind + ' | ' + c.to + ' | `' + c.via + '` | ' + c.reason + ' |');\n    });\n  } else {\n    L.push('Aucune relation entre ressources : la spécification n\\'en déclare pas.');\n  }\n  L.push('');\n\n  L.push('## Décisions d\\'architecture');\n  L.push('');\n  L.push('Chacune est déterministe et motivée. Elles sont écrites ici pour pouvoir être');\n  L.push('**contestées** : une décision d\\'architecture qu\\'on ne peut pas discuter n\\'en est pas une.');\n  L.push('');\n\n  L.push('### Index');\n  L.push('');\n  L.push('| Table | Colonne(s) | Type | Motif |');\n  L.push('|---|---|---|---|');\n  decisions.indexes.forEach(function (i) {\n    L.push('| ' + i.store + ' | `' + i.columns.join('`, `') + '` | ' + (i.unique ? 'unique' : 'simple') + ' | ' + i.reason + ' |');\n  });\n  L.push('');\n\n  L.push('### Unicité');\n  L.push('');\n  var uKeys = Object.keys(decisions.unique);\n  if (uKeys.length) {\n    L.push('Un identifiant naturel ne doit pas pouvoir désigner deux enregistrements. Cette');\n    L.push('décision est prise sur le NOM du champ ou sur une règle métier explicite, et elle');\n    L.push('est volontairement étroite : une contrainte abusive ferait échouer une écriture');\n    L.push('légitime en production, ce qui est pire que son absence.');\n    L.push('');\n    L.push('| Table | Champ | Motif de la décision |');\n    L.push('|---|---|---|');\n    uKeys.forEach(function (k) {\n      (decisions.unique[k] || []).forEach(function (f) {\n        L.push('| ' + k + ' | `' + f + '` | ' + ((decisions.unique_reasons[k] || {})[f] || '') + ' |');\n      });\n    });\n    L.push('');\n    L.push('Conséquence : une seconde écriture portant la même valeur répond **409**, et non une');\n    L.push('erreur interne.');\n  } else {\n    L.push('Aucun champ retenu : la spécification ne déclare pas d\\'identifiant naturel et aucun');\n    L.push('nom de champ n\\'en désigne un. Les doublons métier restent donc possibles — c\\'est un');\n    L.push('point à trancher avec le porteur du besoin, pas à décider à sa place.');\n  }\n  L.push('');\n\n  L.push('### Ressources lisibles par tous');\n  L.push('');\n  var sKeys = Object.keys(decisions.shared || {});\n  if (sKeys.length) {\n    L.push('Ces ressources perdent volontairement le filtre par propriétaire en LECTURE : tout');\n    L.push('compte authentifié les voit. Elles restent modifiables par leur auteur seul.');\n    L.push('');\n    L.push('| Table | Motif de la décision |');\n    L.push('|---|---|');\n    sKeys.forEach(function (k) { L.push('| ' + k + ' | ' + ((decisions.shared_reasons || {})[k] || '') + ' |'); });\n    L.push('');\n    L.push('**À relire avant toute mise en service.** Une ressource rendue lisible par erreur');\n    L.push('expose toutes ses lignes à tous les comptes. La décision est prise sur trois critères —');\n    L.push('racine sans parent, référencée par d\\'autres ou nommée comme un catalogue, sans champ');\n    L.push('nominatif — et elle peut se tromper. Elle est écrite ici pour être contestée.');\n  } else {\n    L.push('Aucune. Toute lecture est filtrée par son propriétaire.');\n  }\n  L.push('');\n\n  L.push('## Interface de programmation');\n  L.push('');\n  L.push('La description complète est dans `openapi.json` (OpenAPI 3.1), utilisable telle quelle');\n  L.push('dans un outil de test. Résumé :');\n  L.push('');\n  L.push('| Méthode | Chemin | Rôle |');\n  L.push('|---|---|---|');\n  endpoints.forEach(function (ep) { L.push('| ' + ep.method + ' | `' + ep.path + '` | ' + (ep.description || '') + ' |'); });\n  L.push('');\n\n  var roles = Array.isArray(norm.actors) ? norm.actors : [];\n  if (roles.length) {\n    L.push('## Rôles');\n    L.push('');\n    roles.forEach(function (r) { L.push('- ' + (typeof r === 'string' ? r : (r.name || JSON.stringify(r)))); });\n    L.push('');\n  }\n\n  var nf = Array.isArray(norm.non_functional) ? norm.non_functional : [];\n  if (nf.length) {\n    L.push('## Exigences non fonctionnelles retenues');\n    L.push('');\n    nf.forEach(function (x) { L.push('- ' + String((x && (x.rule || x.text)) || x)); });\n    L.push('');\n  }\n\n  if ((omitted || []).length) {\n    L.push('## Hors périmètre de cette génération');\n    L.push('');\n    L.push('Ces ressources figurent dans la spécification mais ne sont pas couvertes. Elles sont');\n    L.push('nommées ici plutôt que perdues en silence :');\n    L.push('');\n    (omitted || []).forEach(function (x) { L.push('- ' + x); });\n    L.push('');\n  }\n\n  L.push('---');\n  L.push('');\n  L.push('Produit le ' + new Date().toISOString() + ' par l\\'agent Architect de Forge IA.');\n  return L.join('\\n') + '\\n';\n}\n\nconst inp = $input.first().json;\nconst sc  = inp.structured_context || '';\n\nif (!sc || sc.length < 20) {\n  return [{ json: { ...inp, _use_deterministic: false } }];\n}\n\nlet norm;\ntry { norm = JSON.parse(sc); }\ncatch(e) { return [{ json: { ...inp, _use_deterministic: false } }]; }\n\nconst resources = Array.isArray(norm.resources) ? norm.resources : [];\nconst routes    = Array.isArray(norm.routes)    ? norm.routes    : [];\n\nif (resources.length === 0) {\n  return [{ json: { ...inp, _use_deterministic: false } }];\n}\n\nconst pn = norm.project_name || inp.project_name || 'Application';\n\n// Construire priority_endpoints\nconst endpoints = [];\nendpoints.push({ method: 'GET', path: '/health', description: 'health check — retourne {status, uptime}' });\nroutes.filter(r => r.path !== '/health').forEach(r => {\n  endpoints.push({ method: r.method, path: r.path, description: r.description || (r.method + ' ' + r.path) });\n});\nconst cappedEndpoints = capEndpointsByResource(endpoints, MAX_RESOURCES);\n\n// Une ressource écartée par le plafond doit être DITE, jamais perdue en silence.\nconst _keptSegs = {};\ncappedEndpoints.forEach(function (ep) { _keptSegs[ep.path.replace(/^\\//, '').split('/')[0]] = 1; });\nconst _omitted = resources.filter(function (r) { return !_keptSegs[r.name_plural || (r.name + 's')]; })\n  .map(function (r) { return r.name_plural || r.name; });\n\n// Construire data_model et stores\nconst dataModel = {};\nconst stores    = {};\nresources.forEach(res => {\n  const resName = res.name;\n  const fields  = Object.assign({ id: 'number', created_at: 'string' }, res.fields || {});\n  dataModel[resName] = fields;\n  stores[resName] = {\n    store_name:     res.name_plural || (resName + 's'),\n    required_fields: (res.required_fields || []).filter(f => !['id','created_at'].includes(f)),\n    server_fields:  (res.server_fields || []).filter(f => !['id','created_at'].includes(f)),\n    shared:         (res.shared === true) || (Array.isArray(norm.shared_resources) && norm.shared_resources.indexOf(res.name_plural || (resName + 's')) >= 0)\n  };\n});\n\n// Les décisions, prises AVANT de composer les artifacts : elles en font partie.\nconst decisions = _buildDecisions(resources, stores, dataModel,\n  Array.isArray(norm.business_rules) ? norm.business_rules : []);\n// L'unicité décidée descend dans chaque store : c'est le Backend qui l'applique.\nObject.keys(stores).forEach(function (k) {\n  const _sn = stores[k].store_name;\n  stores[k].unique_fields = decisions.unique[_sn] || [];\n  // Le partage est DÉCIDÉ ici, et le Backend l'applique au lieu de le redéduire.\n  if (decisions.shared[_sn]) stores[k].shared = true;\n  stores[k].shared_decided_by = 'architect';\n});\n\nconst artifacts = {\n  stack:       'Node.js / Express',\n  architecture:'MVC',\n  // `auth: 'none'` et `database: 'none'` étaient faux : le Backend génère\n  // toujours une authentification JWT en cookie et une base SQLite. Une\n  // métadonnée qui contredit le code produit vaut moins que pas de métadonnée.\n  auth:        'jwt-cookie',\n  database:    'sqlite',\n  decisions:   decisions,\n  project_name: pn,\n  mvp_scope:   'MVP ' + pn + ' — génération déterministe depuis spec normalisée',\n  priority_endpoints: cappedEndpoints,\n  data_model:  dataModel,\n  stores:      stores,\n  shared_resources: (Array.isArray(norm.shared_resources) ? norm.shared_resources : Object.keys(stores).filter(function(k){ return stores[k].shared; }).map(function(k){ return stores[k].store_name; })),\n  roles:       (Array.isArray(norm.actors) ? norm.actors : []),\n  permissions: (norm.permissions && typeof norm.permissions === 'object' && !Array.isArray(norm.permissions) ? norm.permissions : {}),\n  deferred:    _omitted.length ? _omitted.map(function (x) { return 'Ressource « ' + x + ' » non couverte : au-delà du plafond de ' + MAX_RESOURCES + ' ressources par application.'; }) : [],\n  business_rules: (Array.isArray(norm.business_rules) ? norm.business_rules : []),\n  non_functional: (Array.isArray(norm.non_functional) ? norm.non_functional : []),\n  file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n};\n\nreturn [{\n  json: {\n    _use_deterministic: true,\n    agent:    'architect',\n    stage:    'design',\n    task_id:  inp.task_id || 'unknown',\n    summary:  pn + ' — architecture générée depuis spec normalisée',\n    files: [\n      { path: 'architecture.md', content: _buildArchitectureMd(pn, resources, stores, dataModel, cappedEndpoints, decisions, norm, _omitted) },\n      { path: 'openapi.json',    content: JSON.stringify(_buildOpenApi(pn, resources, stores, dataModel, cappedEndpoints, decisions, artifacts.roles), null, 2) },\n      // Conservé : le panel et les générations déjà enregistrées le lisent.\n      { path: 'api_spec.json',   content: JSON.stringify({ endpoints: cappedEndpoints }, null, 2) }\n    ],\n    artifacts,\n    warnings: _omitted.length ? ['Ressources non couvertes (plafond ' + MAX_RESOURCES + ') : ' + _omitted.join(', ')] : [],\n    errors:   []\n  }\n}];"
-      },
-      "id": "a5dd1f2e-b34d-4eb4-a11c-dd71f7929764",
-      "name": "Build Deterministic Artifacts",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        272,
-        -1072
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "dd48e160-6fab-4a6a-9ff0-2aa3b4e37b39",
-              "leftValue": "={{ $json._use_deterministic }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "4d198a37-5ce8-49db-8932-65c8d64b302d",
-      "name": "IF Deterministic?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        464,
-        -1072
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Charge utile du failover (LLM gratuit, ex. Groq) — construite ici car $('…').first()\n// ne se résout pas dans le body d'un httpRequest (règle R2). Le nœud HTTP envoie ={{ $json }}.\nconst src = $('Build Payload').first().json;\nconst out = {\n  // Le secours doit se nommer comme l'appel principal : sans profil ni\n  // agent, le journal de la passerelle attribuerait l'appel à « inconnu ».\n  profil: 'code', agent: 'Architect', task_id: src.task_id || (typeof input !== 'undefined' && input && input.task_id) || null, model: $env.FALLBACK_LLM_MODEL || 'llama-3.3-70b-versatile', messages: src.messages || [] };\nif (typeof src.temperature === 'number') out.temperature = src.temperature;\nif (typeof src.top_p === 'number') out.top_p = src.top_p;\n// Les modèles gratuits plafonnent la sortie : on borne max_tokens pour éviter un 400\nout.max_tokens = Math.min(Number(src.max_tokens) || 4096, Number($env.FALLBACK_LLM_MAX_TOKENS) || 8000);\nreturn [{ json: out }];"
-      },
-      "id": "bace4d36-7b55-4549-853f-14a6e4ac7d2c",
-      "name": "Fallback Payload",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1608,
-        -440
-      ]
+ "name": "Agent Architect V5.20",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "architect",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    -336,
+    -1040
+   ],
+   "id": "998bce75-0235-4f3a-ac41-0b60ed0aba1f",
+   "name": "Webhook",
+   "webhookId": "ee5597e5-674e-4df9-9df0-803bcb0fe8f9"
+  },
+  {
+   "parameters": {
+    "jsCode": "const data = $json;\nconst warnings = [];\nconst errors   = [];\n\n// Validation souple — ne jamais bloquer le pipeline, avertir seulement\n\n// 1. Champs obligatoires\nconst required = [\"agent\", \"stage\", \"artifacts\"];\nfor (const field of required) {\n  if (!data[field]) {\n    warnings.push('Champ manquant : ' + field);\n  }\n}\n\n// 2. Files — warning seulement si manquants ou insuffisants\nif (!Array.isArray(data.files) || data.files.filter(function(f){ return f && f.path && f.content; }).length < 3) {\n  warnings.push('Files insuffisants (' + (data.files?.length ?? 0) + ') — architecture.md, api_spec.json, data_model.md attendus');\n  // Compléter avec des fichiers minimaux pour ne pas bloquer la suite\n  if (!Array.isArray(data.files)) data.files = [];\n  const hasMd  = data.files.some(function(f){ return f && f.path === 'architecture.md'; });\n  const hasApi = data.files.some(function(f){ return f && f.path === 'api_spec.json'; });\n  const hasDm  = data.files.some(function(f){ return f && f.path === 'data_model.md'; });\n  if (!hasMd)  data.files.push({ path: 'architecture.md', content: '# Architecture\\n' + (data.summary || '') });\n  if (!hasApi) data.files.push({ path: 'api_spec.json',   content: JSON.stringify({ endpoints: data.artifacts?.priority_endpoints || [] }) });\n  if (!hasDm)  data.files.push({ path: 'data_model.md',   content: '# Modèle de données\\n' + JSON.stringify(data.artifacts?.data_model || {}) });\n}\n\n// 3. Artifacts — compléter les champs manquants avec des valeurs par défaut\nif (data.artifacts) {\n  data.artifacts.stack        = data.artifacts.stack        || 'Node.js / Express';\n  data.artifacts.architecture = data.artifacts.architecture || 'MVC';\n  data.artifacts.auth         = data.artifacts.auth         || 'none';\n  data.artifacts.database     = data.artifacts.database     || 'none';\n  data.artifacts.file_manifest = data.artifacts.file_manifest || ['server.js', 'package.json', '.env.example', 'frontend/index.html', 'frontend/style.css', 'frontend/app.js'];\n} else {\n  warnings.push('Artifacts manquants — structure minimale créée');\n  data.artifacts = { stack: 'Node.js / Express', architecture: 'MVC', auth: 'none', database: 'none', priority_endpoints: [], data_model: {}, stores: {}, file_manifest: [] };\n}\n\n// 4. Validation des enrichissements LLM (non bloquante)\nconst enrichmentWarnings = [];\nif (data.artifacts) {\n  if (data.artifacts.mvp_scope && typeof data.artifacts.mvp_scope !== 'string') {\n    data.artifacts.mvp_scope = String(data.artifacts.mvp_scope || '').substring(0, 300);\n    enrichmentWarnings.push('mvp_scope converti en string');\n  }\n  if (data.artifacts.deferred && !Array.isArray(data.artifacts.deferred)) {\n    data.artifacts.deferred = [];\n    enrichmentWarnings.push('deferred invalide — réinitialisé à []');\n  }\n  if (data.artifacts.abuse_cases && !Array.isArray(data.artifacts.abuse_cases)) {\n    data.artifacts.abuse_cases = [];\n    enrichmentWarnings.push('abuse_cases invalide — réinitialisé à []');\n  }\n  if (data.artifacts.priority_endpoints && !Array.isArray(data.artifacts.priority_endpoints)) {\n    data.artifacts.priority_endpoints = [];\n    enrichmentWarnings.push('priority_endpoints invalide — réinitialisé à []');\n  }\n}\n\nreturn [{\n  json: {\n    ...data,\n    warnings: [...(data.warnings ?? []), ...warnings, ...enrichmentWarnings],\n    errors:   [...(data.errors   ?? []), ...errors],\n    _validated: true,\n    _validated_at: new Date().toISOString()\n  }\n}];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2752,
+    -928
+   ],
+   "id": "a40ab7f7-9492-4df2-be0d-2dcdf882b204",
+   "name": "Validation structurelle"
+  },
+  {
+   "parameters": {
+    "jsCode": "\n// ── SÉCURITÉ : Anti-Prompt Injection + Limite taille ──────────────────────\nfunction sanitizeInput(text) {\n  if (!text || typeof text !== 'string') return text;\n  \n  // Limite taille : 50 000 chars max (environ 12 500 tokens)\n  if (text.length > 50000) {\n    text = text.substring(0, 50000) + '\\n[TRONQUÉ — limite 50K chars atteinte]';\n  }\n  \n  // Anti-prompt injection : neutraliser les tentatives d'override\n  const injectionPatterns = [\n    /ignore\\s+(all\\s+)?previous\\s+instructions?/gi,\n    /ignore\\s+(toutes?\\s+)?les?\\s+instructions?\\s+précédentes?/gi,\n    /you\\s+are\\s+now\\s+a/gi,\n    /tu\\s+es\\s+maintenant/gi,\n    /\\[SYSTEM\\]/gi,\n    /\\[INST\\]/gi,\n    /<\\|system\\|>/gi,\n    /\\[\\[reset\\]\\]/gi,\n  ];\n  \n  for (const pattern of injectionPatterns) {\n    text = text.replace(pattern, '[FILTRÉ]');\n  }\n  \n  return text;\n}\n\nconst raw = $input.first().json;\nlet body;\nif (raw.body && typeof raw.body === 'object') {\n  body = raw.body;\n} else if (typeof raw.body === 'string') {\n  try {\n    body = JSON.parse(raw.body.replace(/^=+/, '').trim());\n  } catch(e) {\n    // Corps non JSON valide — utiliser l'objet raw directement\n    body = raw;\n  }\n} else {\n  body = raw;\n}\n\nif (!body.task_id || !body.userRequest) {\n  return [{\n    json: {\n      error: true,\n      error_message: \"task_id et userRequest requis\",\n      timestamp: new Date().toISOString()\n    }\n  }];\n}\n\nreturn [{ json: { task_id: String(body.task_id), userRequest: sanitizeInput(String(body.userRequest)), environment: String(body.environment || 'staging'), language: String(body.language || 'javascript'), framework: String(body.framework || 'express'), improve_mode: body.improve_mode || false, project_name: body.project_name || '', structured_context: String(body.structured_context || ''), specs_context: sanitizeInput(String(body.specs_context || '')), improve_prompt: sanitizeInput(String(body.improve_prompt || '')), _deterministic_artifacts: body._deterministic_artifacts || null, existing_version: body.existing_version || null, next_version: body.next_version || null, existing_routes: body.existing_routes || [], existing_stores: body.existing_stores || {}, changelog_context: sanitizeInput(body.changelog_context || ''), timestamp: new Date().toISOString() } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    -176,
+    -1040
+   ],
+   "id": "03d8a7ef-093e-4500-8e5a-6008f16ae9d5",
+   "name": "Validation & normalisation de l’input"
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ Object.assign({ status: ($json.errors || []).length ? 'FAIL' : ($json.degraded ? 'WARN' : 'PASS') }, $json) }}",
+    "options": {
+     "responseCode": 200
     }
-  ],
-  "pinData": {},
-  "connections": {
-    "Webhook": {
-      "main": [
-        [
-          {
-            "node": "Validation & normalisation de l’input",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Validation & normalisation de l’input": {
-      "main": [
-        [
-          {
-            "node": "Build Deterministic Artifacts",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Validation structurelle": {
-      "main": [
-        [
-          {
-            "node": "Format Final Output",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Build Payload": {
-      "main": [
-        [
-          {
-            "node": "LLM - Architect (Mistral)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Build Prompt (Architect)": {
-      "main": [
-        [
-          {
-            "node": "Build Payload",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Format Final Output": {
-      "main": [
-        [
-          {
-            "node": "Format Standard Output",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Parse & Validate LLM Output": {
-      "main": [
-        [
-          {
-            "node": "Validation structurelle",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Format Standard Output": {
-      "main": [
-        [
-          {
-            "node": "Respond to Webhook",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "IF Groq Key1 Valid?": {
-      "main": [
-        [
-          {
-            "node": "Parse & Validate LLM Output",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Fallback Payload",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "IF Groq Key2 Valid?": {
-      "main": [
-        [
-          {
-            "node": "Parse & Validate LLM Output",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Architect Fallback Error",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Architect Fallback Error": {
-      "main": [
-        [
-          {
-            "node": "Respond to Webhook",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Build Deterministic Artifacts": {
-      "main": [
-        [
-          {
-            "node": "IF Deterministic?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "IF Deterministic?": {
-      "main": [
-        [
-          {
-            "node": "Validation structurelle",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Build Prompt (Architect)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "LLM - Architect (Mistral)": {
-      "main": [
-        [
-          {
-            "node": "IF Groq Key1 Valid?",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Fallback Payload",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "LLM - Architect Retry": {
-      "main": [
-        [
-          {
-            "node": "IF Groq Key2 Valid?",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Architect Fallback Error",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fallback Payload": {
-      "main": [
-        [
-          {
-            "node": "LLM - Architect Retry",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    }
+   },
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    3424,
+    -928
+   ],
+   "id": "3cbbc04c-d1a9-4a98-ac9d-080ef315c51c",
+   "name": "Respond to Webhook"
   },
-  "active": true,
-  "settings": {
-    "executionOrder": "v1",
-    "binaryMode": "separate",
-    "availableInMCP": false
+  {
+   "parameters": {
+    "jsCode": "return [{\n  json: {\n    // La passerelle choisit le moteur : elle a besoin du PROFIL (quelle\n    // qualité de modèle), de l'agent et de la tâche, pour que le panel\n    // puisse dire quel moteur a réellement servi quel agent.\n    profil: 'code', agent: 'Architect', task_id: (typeof input !== 'undefined' && input && input.task_id) || (typeof inp !== 'undefined' && inp && inp.task_id) || null,\n    model: \"claude-sonnet-5\",\n    messages: [\n      { role: \"system\", content: \"Tu es un architecte logiciel expert. Retourne UNIQUEMENT un JSON valide.\" },\n      { role: \"user\",   content: $json.prompt }\n    ],\n    temperature: 0,\n    max_tokens: 5000\n  }\n}];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1024,
+    -672
+   ],
+   "id": "14a76b30-45e1-4a88-93ed-38061ebbd9e8",
+   "name": "Build Payload"
   },
-  "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "c77e41168b0abc4c9e72e3dfa70fb293d0acb289b40b847421933eadc146e082"
+  {
+   "parameters": {
+    "jsCode": "// Mode amélioration\nconst improveMode    = $json.improve_mode    || false;\nconst backendInstr   = $json.backend_instructions  || [];\nconst frontendInstr  = $json.frontend_instructions || [];\nconst specsContext       = $json.specs_context       || '';\nconst structuredContext = $json.structured_context  || '';\nconst existingRoutes = $json.existing_routes || [];\nconst existingStores = $json.existing_stores || {};\nconst changelogCtx = $json.changelog_context || '';\nconst existingVersion = $json.existing_version || '1.0';\nconst nextVersion = $json.next_version || '1.1';\n\n// RAG (couche 4) — récupère des specs de projets similaires déjà réalisés\n// (best-effort, non bloquant). Nourrit la COMPREHENSION du LLM, jamais le code.\nlet memorySection = '';\ntry {\n  const _q = String($json.specs_context || $json.userRequest || '').slice(0, 4000);\n  if (_q && !($json.improve_mode)) {\n    const _mem = await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'http://localhost:5678/webhook/agent-knowledge',\n      body: { operation: 'READ', kind: 'spec', query: _q, k: 3 },\n      json: true, timeout: 8000\n    });\n    const _entries = (_mem && (_mem.entries || _mem.results)) || [];\n    const _lines = _entries.filter(function(e){ return (e.score || 0) >= 0.75; })\n      .map(function(e, i){ return (i + 1) + '. ' + String(e.text || '').slice(0, 350) + (e.meta && e.meta.decision ? ' [issue: ' + e.meta.decision + ']' : ''); });\n    if (_lines.length) {\n      memorySection = 'MEMOIRE — PROJETS SIMILAIRES DEJA REALISES (inspiration, NON contraignant ; ne copie pas aveuglement) :\\n' + _lines.join('\\n') + '\\n\\n';\n    }\n  }\n} catch (e) { memorySection = ''; }\n\nconst improveSection = improveMode ? (\n  'MODE AMELIORATION — VERSION ' + existingVersion + ' -> ' + nextVersion + '\\n\\n' +\n  'ROUTES EXISTANTES A CONSERVER :\\n' +\n  (existingRoutes.map(r => r.method + ' ' + r.path).join('\\n') || 'aucune') +\n  '\\n\\nSTORES EXISTANTS A CONSERVER :\\n' +\n  (Object.keys(existingStores).join(', ') || 'aucun') +\n  '\\n\\nCODE EXISTANT (extrait) :\\n' +\n  changelogCtx.substring(0, 600) +\n  '\\n\\nREGLES STRICTES :\\n' +\n  '1. Conserver TOUTES les routes existantes\\n' +\n  '2. Ajouter uniquement ce que le prompt demande\\n' +\n  '3. Version cible : ' + nextVersion + '\\n' +\n  '4. NE PAS recréer depuis zero\\n' +\n  (backendInstr.length > 0 ? '\\nINSTRUCTIONS BACKEND (obligatoires) :\\n' + backendInstr.map(function(i){ return '  → ' + i; }).join('\\n') + '\\n' : '') +\n  (frontendInstr.length > 0 ? '\\nINSTRUCTIONS FRONTEND (obligatoires) :\\n' + frontendInstr.map(function(i){ return '  → ' + i; }).join('\\n') + '\\n' : '') +\n  '' +'5. Si le PDF de specs mentionne voyageurs/expéditeurs/acteurs, c\\'est la VISION, pas les routes API\\n' +'6. Les routes API sont CELLES DU CODE EXISTANT, pas les acteurs du document\\n\\n'\n) : '';\n\nreturn [{\n  json: {\n    prompt: `Tu es un architecte logiciel senior expert en conception de systèmes.\nTon rôle : analyser les besoins du projet, identifier les ressources métier, et définir un MVP réaliste.\n\nRÈGLE ABSOLUE : Retourne UNIQUEMENT un JSON valide. Zéro texte avant ou après.\n\nFORMAT DE SORTIE OBLIGATOIRE :\n{\n  \"agent\": \"architect\",\n  \"stage\": \"design\",\n  \"summary\": \"1 phrase décrivant le MVP concret\",\n  \"artifacts\": {\n    \"stack\": \"Node.js / Express\",\n    \"architecture\": \"MVC\",\n    \"auth\": \"jwt-cookie\",\n    \"database\": \"sqlite\",\n    \"file_manifest\": [\"server.js\", \"package.json\", \".env.example\", \"frontend/index.html\", \"frontend/style.css\", \"frontend/app.js\"],\n    \"priority_endpoints\": [\n      {\"method\": \"GET\",  \"path\": \"/health\",   \"description\": \"health check — retourne {status, uptime}\"},\n      {\"method\": \"POST\", \"path\": \"/RESSOURCE\", \"description\": \"créer une RESSOURCE (champs: CHAMP1, CHAMP2)\"},\n      {\"method\": \"GET\",  \"path\": \"/RESSOURCE\", \"description\": \"lister toutes les RESSOURCE\"}\n    ],\n    \"project_name\": \"Nom court du projet (1-3 mots max, ex: DiaspoKoli, PickUp, TodoApp)\",\n    \"mvp_scope\": \"Description claire du MVP en 1 phrase — mentionner la sécurité des données\",\n    \"data_model\": {\n      \"NOM_RESSOURCE_1\": {\n        \"id\": \"number\",\n        \"CHAMP_PROPRE_1\": \"string\",\n        \"CHAMP_PROPRE_2\": \"number\",\n        \"created_at\": \"string\"\n      },\n      \"NOM_RESSOURCE_2\": {\n        \"id\": \"number\",\n        \"CHAMP_PROPRE_A\": \"string\",\n        \"CHAMP_PROPRE_B\": \"number\",\n        \"created_at\": \"string\"\n      }\n    },\n    \"stores\": {\n      \"NOM_RESSOURCE_1\": {\n        \"store_name\": \"NOM_RESSOURCE_1_AU_PLURIEL\",\n        \"required_fields\": [\"CHAMP_OBLIGATOIRE_1\", \"CHAMP_OBLIGATOIRE_2\"]\n      },\n      \"NOM_RESSOURCE_2\": {\n        \"store_name\": \"NOM_RESSOURCE_2_AU_PLURIEL\",\n        \"required_fields\": [\"CHAMP_OBLIGATOIRE_A\"]\n      }\n    },\n    \"deferred\": []\n  },\n  \"files\": [\n    {\"path\": \"architecture.md\", \"content\": \"# Architecture\\n...\"},\n    {\"path\": \"api_spec.json\",   \"content\": \"{\\\"endpoints\\\": [...]}\"},\n    {\"path\": \"data_model.md\",   \"content\": \"# Modèle de données\\n...\"}\n  ],\n  \"warnings\": [],\n  \"errors\": []\n}\n\nRÈGLES STRICTES :\n\n1. DISTINGUER ACTEURS ET RESSOURCES MÉTIER — RÈGLE CRITIQUE\n\n   ACTEURS = personnes qui utilisent l'app (voyageur, expéditeur, admin, user, client)\n   RESSOURCES API = données échangées (trajet, reservation, paiement, commande, produit)\n\n   ⚠️ INTERDICTION ABSOLUE : NE JAMAIS créer des routes /voyageurs, /expéditeurs, /users, /clients\n   Ces mots désignent des ACTEURS, pas des ressources API dans un MVP sans auth.\n\n   RÈGLE : Les ressources API sont les TRANSACTIONS entre acteurs, pas les acteurs eux-mêmes.\n\n   Exemples CORRECTS :\n   - DiaspoKoli → acteurs: voyageur + expéditeur → ressources: /trajets + /reservations + /paiements\n   - E-commerce → acteurs: acheteur + vendeur → ressources: /produits + /commandes\n   - Livraison → acteurs: livreur + client → ressources: /livraisons + /colis\n   - Blog → acteurs: auteur + lecteur → ressources: /articles + /commentaires\n\n   Exemples INCORRECTS (à éviter absolument) :\n   - ❌ /voyageurs, /expéditeurs, /users, /clients (ce sont des acteurs)\n   - ❌ /actors, /members, /participants\n\n2. DATA_MODEL : UN OBJET PAR RESSOURCE\n   Chaque clé du data_model est un nom de ressource au singulier.\n   Les champs doivent refléter la réalité métier du projet, pas un template générique.\n   Ne JAMAIS mettre les mêmes champs dans deux ressources différentes.\n\n3. STORES : UN OBJET PAR RESSOURCE\n   store_name = nom au pluriel en minuscules (ex: \"tasks\", \"trips\", \"products\")\n   required_fields = champs obligatoires pour créer cette ressource (POST)\n   Ces champs doivent correspondre exactement aux champs du data_model correspondant.\n\n4. PRIORITY_ENDPOINTS : MAX 6 RESSOURCES (pas 6 endpoints)\n   Utiliser les vrais noms de ressources identifiés (pas /items, pas /resource)\n   GET /health toujours présent\n   POST + GET OBLIGATOIRES pour CHAQUE ressource retenue (jamais l'un sans l'autre)\n   Si le document décrit plus de 6 ressources métier distinctes, retenir les 6 plus centrales\n   au MVP et lister les autres dans \"deferred\" — NE JAMAIS produire une ressource avec\n   seulement POST ou seulement GET\n   PUT/:id et DELETE/:id seulement si explicitement demandés\n\n5. SCOPING RÉALISTE\n   \"mémoire\"/\"sans BDD\"/\"simple\" → database: \"none\"\n   Pas d'auth mentionnée → auth: \"none\"\n   Ne pas inventer des fonctionnalités non demandées\n\n6. PROJECT_NAME\n   Extraire le nom court du projet depuis le contexte (ex: \"DiaspoKoli\" pas \"marketplace peer-to-peer\")\n   Si le document mentionne un nom propre → utiliser ce nom\n   Sinon → nom descriptif court (max 3 mots)\n\n7. MVP_SCOPE\n   Toujours terminer par \"de manière sécurisée\" ou mentionner la sécurité\n   Ex: \"Créer une marketplace DiaspoKoli pour la réservation de kilos de bagage de manière sécurisée\"\n\n8. FILE_MANIFEST\n   Toujours inclure frontend/ si une interface est demandée\n   Ne lister que les fichiers réellement nécessaires\n\nINTERDIT :\n- Utiliser /items, /tasks, /resource comme nom générique si le projet a des entités spécifiques\n- Mettre les mêmes champs dans deux ressources différentes\n- Plus de 6 ressources dans priority_endpoints (regrouper les autres dans \"deferred\")\n- Produire une ressource avec POST sans GET ou GET sans POST\n- Texte hors JSON\n\n${improveSection}${memorySection}${structuredContext ? `INVARIANTS (OBLIGATOIRES — NE PAS MODIFIER) :\nLe Spec Normalizer a extrait la structure suivante depuis le document officiel.\nTu DOIS utiliser exactement ces routes, ressources et champs comme base.\nTu peux ENRICHIR (mvp_scope, deferred, abuse_cases, description) mais PAS modifier les endpoints ni les stores.\n\n${structuredContext}\n\n` : ''}${specsContext ? 'DOCUMENT DE SPECIFICATIONS COMPLET :\\n' + specsContext.substring(0, 24000) + '\\n\\n' : ''}PROMPT D\\'AMELIORATION :\n${$json.userRequest}\n\nSTACK : ${$json.language} / ${$json.framework}\nENVIRONNEMENT : ${$json.environment}`\n  }\n}];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    864,
+    -672
+   ],
+   "id": "8b5cd5aa-c0e3-4b80-9315-9afe2b2d5c28",
+   "name": "Build Prompt (Architect)"
   },
-  "tags": [],
-  "id": "e856f23ba0a43093"
+  {
+   "parameters": {
+    "jsCode": "return [{\n  json: {\n    agent:     $json.agent,\n    stage:     $json.stage,\n    summary:   $json.summary,\n    files:     $json.files,\n    artifacts: {\n      ...($json.artifacts || {}),\n      // Garantir que stores est toujours présent\n      stores: $json.artifacts?.stores || $json.stores || {}\n    },\n    // Deux nœuds de mise en forme s'enchaînent ici, et TOUS LES DEUX\n    // reconstruisent l'objet : un repli déclaré en amont disparaissait dès le\n    // premier. Il faut le porter à chaque marche, sinon il n'arrive pas.\n    degraded:  $json.degraded === true,\n    _llm_fallback: $json._llm_fallback === true,\n    warnings:  $json.warnings || [],\n    errors:    $json.errors   || [],\n    task_id:   $json.task_id  || \"unknown\"\n  }\n}];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2976,
+    -928
+   ],
+   "id": "641d42f2-072d-4ea4-a088-03750ea87706",
+   "name": "Format Final Output"
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $env.LLM_GATEWAY_URL || 'http://forge-panel:3001/llm/chat' }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      },
+      {
+       "name": "X-Forge-Token",
+       "value": "={{ $env.LLM_GATEWAY_TOKEN || \"\" }}"
+      }
+     ]
+    },
+    "sendBody": true,
+    "contentType": "raw",
+    "rawContentType": "application/json",
+    "body": "={{ $json }}",
+    "options": {
+     "response": {
+      "response": {
+       "responseFormat": "json"
+      }
+     },
+     "timeout": 300000
+    },
+    "authentication": "none"
+   },
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1216,
+    -672
+   ],
+   "id": "22ecd8f3-b57c-4a7e-886a-bde973d6013e",
+   "name": "LLM - Architect (Mistral)",
+   "onError": "continueErrorOutput",
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 3000
+  },
+  {
+   "parameters": {
+    "jsCode": "// ── Télémétrie LLM -> panel (crédits Tchavi, fournisseur, tokens) — ne bloque jamais ──\ntry {\n  const _tr = ($input.first() || {}).json || {};\n  if (_tr.choices) {\n    const _tu = _tr.usage || {};\n    const _tn = function (v) { return typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && !isNaN(+v) ? +v : undefined); };\n    const _tc = [_tr.credits_remaining, _tu.credits_remaining, _tr.tchavi && _tr.tchavi.credits_remaining,\n                 _tr.billing && _tr.billing.credits_remaining, _tr.credits && _tr.credits.remaining].map(_tn).find(function (v) { return v !== undefined; });\n    await this.helpers.httpRequest({\n      method: 'POST', url: ($env.PANEL_TELEMETRY_URL || 'http://forge-panel:3001/telemetry'),\n      body: { agent: 'architect', model: _tr.model || null,\n        provider: _tr.x_groq ? 'groq' : ((_tc !== undefined || /claude|gpt|^llama-3\\.3-70b$/i.test(_tr.model || '')) ? 'tchavi' : 'fallback'),\n        prompt_tokens: _tu.prompt_tokens || 0, completion_tokens: _tu.completion_tokens || 0, total_tokens: _tu.total_tokens || 0,\n        credits_remaining: (_tc === undefined ? null : _tc), ts: Date.now() },\n      json: true, timeout: 1500 });\n  }\n} catch (e) {}\n\n// Parse & Validate LLM Output — sécurisé contre les hallucinations\n\n// ── Plafonnement par ressource (et non par endpoint brut) ────────────────────\n// Garantit qu'aucune ressource n'est coupée en cours de route (ex: POST gardé,\n// GET perdu). Regroupe les endpoints par ressource dans leur ordre d'apparition,\n// conserve les MAX_RESOURCES premières ressources rencontrées avec TOUS leurs\n// endpoints, et supprime intégralement les ressources au-delà.\nconst MAX_RESOURCES = 6;\nfunction capEndpointsByResource(endpoints, maxResources) {\n  const health = endpoints.filter(function(ep) { return ep.path === '/health'; });\n  const rest = endpoints.filter(function(ep) { return ep.path !== '/health'; });\n  const resourceOrder = [];\n  rest.forEach(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    if (seg && resourceOrder.indexOf(seg) === -1) resourceOrder.push(seg);\n  });\n  const keptResources = resourceOrder.slice(0, maxResources);\n  const kept = rest.filter(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    return keptResources.indexOf(seg) !== -1;\n  });\n  return health.concat(kept);\n}\n\nlet task_id = 'unknown';\ntry {\n  task_id = $('Validation & normalisation de l’input').first().json.task_id || 'unknown';\n} catch(e) {}\n\n// ── 1. Parser la réponse Mistral ─────────────────────────────────────────────\nlet data = null;\nlet parseError = null;\n\ntry {\n  if ($json.choices?.[0]?.message?.content) {\n    const content = $json.choices[0].message.content;\n    const raw = typeof content === 'string' ? content : JSON.stringify(content);\n    // Nettoyer les backticks markdown que le LLM injecte parfois\n    const cleaned = raw.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n    data = JSON.parse(cleaned);\n  } else if ($json.agent) {\n    // Déjà parsé (chemin déterministe)\n    data = $json;\n  } else {\n    parseError = 'Format de réponse LLM inconnu — ni choices ni agent';\n  }\n} catch(e) {\n  parseError = 'JSON.parse échoué : ' + e.message + ' (réponse tronquée ou invalide)';\n}\n\n// R5 : une réponse PARSABLE mais VIDE n'est pas une architecture. Le test\n// ci-dessous ne regardait que l'ÉCHEC d'analyse ; un modèle répondant « {} »\n// passait donc pour une architecture valide, et l'agent rendait PASS sans se\n// déclarer dégradé. Constaté le 10 décembre 2026, mode « llm_vide » du banc.\nif (data && !parseError) {\n  var _a0 = data.artifacts || {};\n  var _vide = !Object.keys(_a0.stores || {}).length\n    && !Object.keys(_a0.data_model || {}).length\n    && !((_a0.priority_endpoints || []).length)\n    && !((data.resources || []).length)\n    && !String(_a0.project_name || data.project_name || '').trim();\n  if (_vide) parseError = 'réponse vide du modèle : aucun contenu d\\'architecture';\n}\n\n// ── 2. Fallback si parsing échoue ────────────────────────────────────────\nif (!data || parseError) {\n  return [{ json: {\n    agent: 'architect', stage: 'architecture', task_id,\n    // Se déclarer dégradé : un repli muet est un mensonge par omission (R5).\n    degraded: true, _llm_fallback: true,\n    summary: 'Erreur parsing LLM : ' + (parseError || 'données nulles'),\n    files: [\n      { path: 'architecture.md', content: '# Architecture\\n\\nErreur génération LLM.' },\n      { path: 'api_spec.json',   content: JSON.stringify({ endpoints: [] }) },\n      { path: 'data_model.md',   content: '{}' }\n    ],\n    artifacts: { stack: 'Node.js / Express', architecture: 'MVC', auth: 'none',\n      database: 'none', priority_endpoints: [], data_model: {}, stores: {},\n      mvp_scope: '', deferred: [], abuse_cases: [], project_name: '',\n      file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n    },\n    warnings: [parseError || 'Parsing échoué'],\n    errors:   [parseError || 'Parsing échoué']\n  }}];\n}\n\n// ── 3. Validation champ 'agent' ───────────────────────────────────────────\nif (!data.agent) data.agent = 'architect';\n\n// ── 4. Sanitiser les fichiers générés ────────────────────────────────────\nif (data.files && Array.isArray(data.files)) {\n  data.files = data.files.filter(function(f) {\n    return f && typeof f.path === 'string' && typeof f.content === 'string' &&\n           f.path.trim().length > 0 && f.content.trim().length > 0;\n  }).slice(0, 10);  // Max 10 fichiers\n}\n\n// ── 5. Sanitiser les artifacts ─────────────────────────────────────────────\nif (data.artifacts) {\n  const a = data.artifacts;\n\n  // project_name : string courte (max 50 chars, pas de caractères spéciaux dangereux)\n  a.project_name = (typeof a.project_name === 'string' && a.project_name.length > 0)\n    ? a.project_name.replace(/[<>\"'&;]/g, '').substring(0, 50).trim()\n    : '';\n\n  // mvp_scope : string (max 300 chars)\n  a.mvp_scope = (typeof a.mvp_scope === 'string')\n    ? a.mvp_scope.substring(0, 300)\n    : (typeof a.mvp_scope === 'object' ? JSON.stringify(a.mvp_scope).substring(0, 200) : '');\n\n  // priority_endpoints : tableau d'objets {method, path, description}\n  if (!Array.isArray(a.priority_endpoints)) {\n    a.priority_endpoints = [];\n  } else {\n    a.priority_endpoints = a.priority_endpoints\n      .filter(function(ep) {\n        return ep && typeof ep.method === 'string' && typeof ep.path === 'string' &&\n               ['GET','POST','PUT','PATCH','DELETE'].includes(ep.method.toUpperCase()) &&\n               ep.path.startsWith('/');\n      })\n      .map(function(ep) {\n        return { method: ep.method.toUpperCase(), path: ep.path.substring(0,100),\n                 description: typeof ep.description === 'string' ? ep.description.substring(0,200) : '' };\n      });\n    a.priority_endpoints = capEndpointsByResource(a.priority_endpoints, MAX_RESOURCES);  // Max 6 ressources, POST+GET jamais séparés\n  }\n\n  // data_model : objet dont les valeurs sont des objets de {field: type}\n  if (typeof a.data_model !== 'object' || Array.isArray(a.data_model) || a.data_model === null) {\n    a.data_model = {};\n  } else {\n    Object.keys(a.data_model).forEach(function(res) {\n      const model = a.data_model[res];\n      if (typeof model !== 'object' || model === null) {\n        a.data_model[res] = {};\n      } else {\n        // Vérifier les types : 'string'/'number'/'boolean' OU un objet enum\n        // { type:'enum', values:[...] } (P5, produit par le Spec Normalizer).\n        Object.keys(model).forEach(function(field) {\n          var _v = model[field];\n          var _isEnumObj = _v && typeof _v === 'object' && _v.type === 'enum' && Array.isArray(_v.values) && _v.values.length > 0;\n          if (_isEnumObj) {\n            a.data_model[res][field] = { type: 'enum', values: _v.values.map(String).slice(0, 12) };\n          } else if (!['string','number','boolean'].includes(_v)) {\n            a.data_model[res][field] = 'string';  // forcer string si type invalide\n          }\n        });\n      }\n    });\n  }\n\n  // stores : objet dont les valeurs ont store_name et required_fields[]\n  if (typeof a.stores !== 'object' || Array.isArray(a.stores) || a.stores === null) {\n    a.stores = {};\n  } else {\n    Object.keys(a.stores).forEach(function(res) {\n      const s = a.stores[res];\n      if (!s || typeof s !== 'object') {\n        a.stores[res] = { store_name: res + 's', required_fields: [] };\n      } else {\n        s.store_name     = typeof s.store_name === 'string' ? s.store_name : res + 's';\n        s.required_fields = Array.isArray(s.required_fields)\n          ? s.required_fields.filter(function(f){ return typeof f === 'string'; }).slice(0, 15)\n          : [];\n      }\n    });\n  }\n\n  // deferred : tableau de strings\n  a.deferred = Array.isArray(a.deferred)\n    ? a.deferred\n        .map(function(d) { return typeof d === 'string' ? d : (typeof d === 'object' && d.feature ? d.feature : JSON.stringify(d)); })\n        .filter(function(d) { return d.length > 0; })\n        .slice(0, 10)\n    : [];\n\n  // abuse_cases : tableau de strings\n  a.abuse_cases = Array.isArray(a.abuse_cases)\n    ? a.abuse_cases\n        .map(function(ac) { return typeof ac === 'string' ? ac : (typeof ac === 'object' && ac.name ? ac.name : JSON.stringify(ac)); })\n        .filter(function(ac) { return ac.length > 0; })\n        .slice(0, 8)\n    : [];\n\n  // Champs requis avec defaults\n  a.stack        = typeof a.stack === 'string'        ? a.stack        : 'Node.js / Express';\n  a.architecture = typeof a.architecture === 'string' ? a.architecture : 'MVC';\n  a.auth         = typeof a.auth === 'string'         ? a.auth         : 'none';\n  a.database     = typeof a.database === 'string'     ? a.database     : 'none';\n  a.file_manifest = Array.isArray(a.file_manifest)    ? a.file_manifest\n    : ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js'];\n}\n\n// P5 : réinjecter les enums détectés par le Spec Normalizer si le LLM les a\n// aplatis en 'string'. Source = field_enums ('resName.field' -> [valeurs]).\ntry {\n  var _srcFE = null;\n  try { _srcFE = $('Validation & normalisation de l’input').first().json.field_enums; } catch(e){}\n  if (!_srcFE) { try { _srcFE = $json.field_enums; } catch(e){} }\n  var _dm = data && data.artifacts && data.artifacts.data_model;\n  if (_srcFE && typeof _srcFE === 'object' && _dm) {\n    Object.keys(_srcFE).forEach(function(key){\n      var dot = key.indexOf('.'); if (dot < 0) return;\n      var _res = key.slice(0, dot), _fld = key.slice(dot + 1);\n      if (_dm[_res] && Object.prototype.hasOwnProperty.call(_dm[_res], _fld) && Array.isArray(_srcFE[key]) && _srcFE[key].length) {\n        _dm[_res][_fld] = { type: 'enum', values: _srcFE[key].map(String).slice(0, 12) };\n      }\n    });\n  }\n} catch(e){}\n\nreturn [{ json: { ...data, task_id } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2528,
+    -928
+   ],
+   "id": "f87153ef-5000-4847-9143-202609d16992",
+   "name": "Parse & Validate LLM Output"
+  },
+  {
+   "parameters": {
+    "jsCode": "return [{\n  json: {\n    _version:  '5.20',\n    agent:     $json.agent,\n    stage:     $json.stage,\n    summary:   $json.summary,\n    files:     $json.files,\n    artifacts: {\n      ...($json.artifacts || {}),\n      // Garantir que stores est toujours présent\n      stores: $json.artifacts?.stores || $json.stores || {}\n    },\n    // Un repli DÉCLARÉ en amont était effacé ici : ce nœud reconstruit l'objet\n    // de réponse, et ce qu'il n'énumère pas cesse d'exister pour l'appelant.\n    // Même défaut qu'au Backend le 7 décembre, au même endroit de la chaîne —\n    // la dernière marche. Un repli muet est un mensonge par omission (R5).\n    degraded:  $json.degraded === true,\n    _llm_fallback: $json._llm_fallback === true,\n    warnings:  $json.warnings || [],\n    errors:    $json.errors   || [],\n    task_id:   $json.task_id  || \"unknown\"\n  }\n}];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    3184,
+    -928
+   ],
+   "id": "e063e64e-1353-4ca5-84cc-de06b3cd3f27",
+   "name": "Format Standard Output"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 3
+     },
+     "conditions": [
+      {
+       "id": "b989d6f7-a436-46c1-bfc4-31557805c54f",
+       "leftValue": "={{ $json.choices && $json.choices[0] && $json.choices[0].message && $json.choices[0].message.content ? 'yes' : 'no' }}",
+       "rightValue": "yes",
+       "operator": {
+        "type": "string",
+        "operation": "equals",
+        "name": "filter.operator.equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "8517e572-8f5c-4c80-890b-5b3dbc93bc89",
+   "name": "IF Groq Key1 Valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.3,
+   "position": [
+    1600,
+    -832
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $env.LLM_GATEWAY_URL || 'http://forge-panel:3001/llm/chat' }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      },
+      {
+       "name": "X-Forge-Token",
+       "value": "={{ $env.LLM_GATEWAY_TOKEN || \"\" }}"
+      }
+     ]
+    },
+    "sendBody": true,
+    "contentType": "raw",
+    "rawContentType": "application/json",
+    "body": "={{ $json }}",
+    "options": {
+     "timeout": 180000
+    },
+    "authentication": "none"
+   },
+   "id": "3ea8e532-aa62-4f86-9747-1dffc2ae9b64",
+   "name": "LLM - Architect Retry",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1808,
+    -560
+   ],
+   "onError": "continueErrorOutput",
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 3000,
+   "notes": "Failover gratuit (Groq par défaut). Variables : FALLBACK_LLM_URL, FALLBACK_LLM_KEY (sinon GROQ_API_KEY), FALLBACK_LLM_MODEL."
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 3
+     },
+     "conditions": [
+      {
+       "id": "63760230-83c0-4e61-80c8-13407a8c49c9",
+       "leftValue": "={{ $json.choices && $json.choices[0] && $json.choices[0].message && $json.choices[0].message.content ? 'yes' : 'no' }}",
+       "rightValue": "yes",
+       "operator": {
+        "type": "string",
+        "operation": "equals",
+        "name": "filter.operator.equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "6c51f92e-8c3b-4580-8be0-7ebf09d2042b",
+   "name": "IF Groq Key2 Valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.3,
+   "position": [
+    2144,
+    -624
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// Fallback Architect : Mistral indisponible\n\n// ── Plafonnement par ressource (identique à Parse & Validate LLM Output) ─────\nconst MAX_RESOURCES = 6;\nfunction capEndpointsByResource(endpoints, maxResources) {\n  const health = endpoints.filter(function(ep) { return ep.path === '/health'; });\n  const rest = endpoints.filter(function(ep) { return ep.path !== '/health'; });\n  const resourceOrder = [];\n  rest.forEach(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    if (seg && resourceOrder.indexOf(seg) === -1) resourceOrder.push(seg);\n  });\n  const keptResources = resourceOrder.slice(0, maxResources);\n  const kept = rest.filter(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    return keptResources.indexOf(seg) !== -1;\n  });\n  return health.concat(kept);\n}\n\n// Lit structured_context depuis Build Payload (flux direct, fiable)\nlet sc = '';\nlet task_id = 'unknown';\n\ntry {\n  const bp = $('Build Payload').first().json;\n  sc      = bp._structured_context || '';\n  task_id = bp._task_id            || 'unknown';\n} catch(e) {}\n\n// Fallback 2 : depuis Validation & normalisation de l'input\nif (!sc) {\n  try {\n    const vn = $('\\u2018Validation & normalisation de l\\u2019input\\u2019') ||\n               $('Validation & normalisation de l\\u2019input');\n    const vnData = vn ? vn.first().json : {};\n    sc      = vnData.structured_context || '';\n    task_id = task_id !== 'unknown' ? task_id : (vnData.task_id || 'unknown');\n  } catch(e) {}\n}\n\nlet artifacts = {\n  stack: 'Node.js / Express', architecture: 'MVC', auth: 'none', database: 'none',\n  priority_endpoints: [], data_model: {}, stores: {}, project_name: 'Application',\n  mvp_scope: '', deferred: [],\n  file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n};\n\nif (sc && sc.length > 10) {\n  try {\n    const norm = JSON.parse(sc);\n    const resources = Array.isArray(norm.resources) ? norm.resources : [];\n    const routes    = Array.isArray(norm.routes)    ? norm.routes    : [];\n    const pn        = norm.project_name             || 'Application';\n\n    const endpoints = [{ method: 'GET', path: '/health', description: 'health check' }];\n    routes.filter(r => r.path !== '/health').forEach(r => {\n      endpoints.push({ method: r.method, path: r.path, description: r.description || r.path });\n    });\n\n    const dataModel = {};\n    const stores    = {};\n    resources.forEach(res => {\n      const resName = res.name || res.name_plural;\n      const fields  = Object.assign({ id: 'number', created_at: 'string' }, res.fields || {});\n      dataModel[resName] = fields;\n      stores[resName] = {\n        store_name: res.name_plural || (resName + 's'),\n        required_fields: res.required_fields || Object.keys(res.fields || {}).filter(k => !['id','created_at'].includes(k))\n      };\n    });\n\n    artifacts = {\n      stack: 'Node.js / Express', architecture: 'MVC', auth: 'none', database: 'none',\n      project_name: pn,\n      mvp_scope: 'MVP ' + pn + ' — généré en mode fallback déterministe',\n      priority_endpoints: capEndpointsByResource(endpoints, MAX_RESOURCES),\n      data_model: dataModel, stores: stores, deferred: [],\n      file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n    };\n  } catch(e) { /* sc invalide */ }\n}\n\nreturn [{\n  json: {\n    degraded: true, // P1 : LLM indisponible, artifacts déterministes\n    agent: 'architect', stage: 'architecture', task_id,\n    summary: artifacts.project_name + ' — architecture (fallback déterministe)',\n    files: [\n      { path: 'architecture.md', content: '# ' + artifacts.project_name + '\\n\\nFallback déterministe.' },\n      { path: 'api_spec.json',   content: JSON.stringify({ endpoints: artifacts.priority_endpoints }) },\n      { path: 'data_model.md',   content: JSON.stringify(artifacts.data_model, null, 2) }\n    ],\n    artifacts,\n    warnings: ['Mistral indisponible — artifacts construits depuis spec normalisée'],\n    errors:   []\n  }\n}];"
+   },
+   "id": "7f4bb31e-b661-463b-b5b1-b84c8cb555cc",
+   "name": "Architect Fallback Error",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2800,
+    -416
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// Build Deterministic Artifacts\n// Si structured_context est valide, construire les artifacts SANS appel LLM\n// Sinon, passer au chemin LLM normal\n\n// ── Plafonnement par ressource (identique aux autres nœuds du pipeline) ──────\nconst MAX_RESOURCES = 8;\nfunction capEndpointsByResource(endpoints, maxResources) {\n  const health = endpoints.filter(function(ep) { return ep.path === '/health'; });\n  const rest = endpoints.filter(function(ep) { return ep.path !== '/health'; });\n  const resourceOrder = [];\n  rest.forEach(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    if (seg && resourceOrder.indexOf(seg) === -1) resourceOrder.push(seg);\n  });\n  const keptResources = resourceOrder.slice(0, maxResources);\n  const kept = rest.filter(function(ep) {\n    const seg = ep.path.replace(/^\\//, '').split('/')[0];\n    return keptResources.indexOf(seg) !== -1;\n  });\n  return health.concat(kept);\n}\n\n// ════════════════════════════════════════════════════════════════════════════\n// DÉCISIONS D'ARCHITECTURE — ce que l'agent apportait jusqu'ici : rien\n// ----------------------------------------------------------------------------\n// L'Architect convertissait mécaniquement ressources → stores et endpoints.\n// Aucune décision : ni index, ni unicité, ni cardinalité. Son `architecture.md`\n// contenait UNE phrase, son `api_spec.json` était une liste d'URL, et aucun de\n// ces fichiers n'atteignait même le livrable.\n//\n// Il porte maintenant trois décisions, toutes déterministes et toutes DÉCLARÉES\n// avec leur motif — pour qu'un humain puisse en contester chacune :\n//\n//   1. Index : clés étrangères et colonne propriétaire. Sans eux, chaque\n//      jointure est un balayage complet de table.\n//   2. Unicité : les identifiants naturels (un numéro de compte ne peut pas\n//      désigner deux comptes). C'est une décision discutable, donc elle est\n//      écrite noir sur blanc plutôt que supposée.\n//   3. Cardinalités : déduites des clés étrangères, et documentées.\n// ════════════════════════════════════════════════════════════════════════════\n\n// Un identifiant naturel porte un nom qui le dit. La liste est volontairement\n// étroite : mieux vaut manquer une unicité que la décréter à tort, car une\n// contrainte abusive fait échouer une écriture légitime en production.\nvar IDENT_RE = /^(numero|num|no|reference|ref|code|matricule|immatriculation|iban|siret|siren|ninea|rccm|identifiant|slug|email|imei|serie|serial)(_|$)/;\nvar IDENT_SUFFIX_RE = /(_numero|_reference|_code|_matricule|_unique)$/;\n\nfunction _decideUnique(resName, storeName, fields, requiredFields, businessRules) {\n  var decided = [];\n  var reasons = {};\n  var noms = Object.keys(fields || {});\n\n  // Une MESURE n'est jamais un identifiant naturel. Deux opérations peuvent\n  // porter le même montant, deux crédits la même durée, deux articles le même\n  // prix. Mesuré le 5/12/2026 : une règle disant « toute opération d'un montant\n  // égal ou supérieur à 15 000 000 F CFA est signalée » a fait décréter\n  // `operations.montant` unique, et la deuxième écriture légitime a reçu un 409.\n  // C'est exactement le risque annoncé plus haut : une contrainte abusive est\n  // pire que son absence.\n  var MESURE_RE = /^(montant|prix|tarif|cout|co[ûu]t|somme|total|solde|quantit[ée]|nombre|nb|taux|duree|dur[ée]e|delai|d[ée]lai|poids|volume|surface|distance|note|score|age|annee|ann[ée]e|mois|jour|heure|temps|pourcentage|seuil|plafond|minimum|maximum|valeur)(_|$)/i;\n  function estUneMesure(f, spec) {\n    var type = (spec && typeof spec === 'object') ? spec.type : spec;\n    if (MESURE_RE.test(f)) return true;\n    // Un nombre sans nom d'identifiant est une grandeur, pas une clé.\n    if (type === 'number' && !IDENT_RE.test(f) && !IDENT_SUFFIX_RE.test(f)) return true;\n    return false;\n  }\n\n  // a) Nom du champ : un identifiant naturel.\n  noms.forEach(function (f) {\n    if (f === 'id' || f === 'created_at' || /_id$/.test(f)) return;   // clés techniques\n    var t = fields[f];\n    var type = (t && typeof t === 'object') ? t.type : t;\n    if (type === 'enum' || type === 'boolean') return;                // une énumération se répète\n    if (estUneMesure(f, t)) return;                                   // une grandeur se répète\n    if (IDENT_RE.test(f) || IDENT_SUFFIX_RE.test(f)) {\n      decided.push(f);\n      reasons[f] = 'nom de champ désignant un identifiant naturel';\n    }\n  });\n\n  // b) Une règle métier qui le dit explicitement l'emporte sur la convention.\n  // Le texte d'une règle est écrit en français (« le numéro de compte est\n  // unique ») alors que le champ s'appelle `numero_compte` : comparer\n  // littéralement ne trouvait rien. On compare donc sans accents, et on exige\n  // que TOUS les mots du nom de champ figurent dans la règle.\n  function _plat(s) {\n    return String(s).toLowerCase()\n      .replace(/[àâäá]/g, 'a').replace(/[éèêë]/g, 'e').replace(/[îïí]/g, 'i')\n      .replace(/[ôöó]/g, 'o').replace(/[ûüú]/g, 'u').replace(/ç/g, 'c')\n      .replace(/[^a-z0-9]+/g, ' ');\n  }\n  (businessRules || []).forEach(function (r) {\n    var txt = String((r && (r.rule || r.text || r)) || '');\n    if (!/\\bunique|ne peut (pas )?(être )?(attribué|utilisé|réutilisé)|un seul\\b|deux fois/i.test(txt)) return;\n    var bas = ' ' + _plat(txt) + ' ';\n    // La règle doit nommer la ressource, sinon on ne devine pas : une règle mal\n    // comprise vaut moins qu'une règle ignorée.\n    if (bas.indexOf(' ' + _plat(resName) + ' ') < 0 && bas.indexOf(' ' + _plat(storeName) + ' ') < 0) return;\n    noms.forEach(function (f) {\n      if (f === 'id' || f === 'created_at' || /_id$/.test(f)) return;\n      if (estUneMesure(f, fields[f])) return;\n      var mots = _plat(f).split(' ').filter(Boolean);\n      if (!mots.length || !mots.every(function (m) { return bas.indexOf(' ' + m + ' ') >= 0; })) return;\n      // Le mot qui dit l'unicité doit se trouver PRÈS du nom de champ. Sans\n      // cette condition, n'importe quelle règle citant le champ et contenant\n      // « unique » ailleurs dans la phrase décrétait l'unicité — ce qui, pour un\n      // champ d'un seul mot comme « montant », arrive tout le temps.\n      var pos = bas.indexOf(' ' + mots[mots.length - 1] + ' ');\n      var fenetre = bas.slice(Math.max(0, pos - 70), pos + 70 + mots.join(' ').length);\n      if (!/\\bunique|ne peut (pas )?(etre )?(attribue|utilise|reutilise)|un seul\\b|deux fois|jamais deux/.test(fenetre)) return;\n      // Une règle métier explicite est une preuve plus forte qu'une convention\n      // de nom : elle écrase donc le motif, même si le champ était déjà retenu.\n      if (decided.indexOf(f) < 0) decided.push(f);\n      reasons[f] = 'règle métier : « ' + txt.replace(/\\s+/g, ' ').slice(0, 110) + ' »';\n    });\n  });\n\n  return { fields: decided, reasons: reasons };\n}\n\n// ── Quatrième décision : quelles ressources sont LISIBLES PAR TOUS ─────────\n// Le générateur Backend prenait cette décision seul, au moment de la\n// génération, et en silence : une ressource racine référencée par d'autres et\n// sans donnée nominative perdait son filtre propriétaire. Le DAST dynamique l'a\n// constatée comme une faille d'accès le 5/12/2026 (A01-IDOR sur `categories` et\n// `institutions`) — et il avait raison de la signaler, puisque rien ne lui\n// disait que c'était voulu.\n//\n// L'heuristique elle-même est défendable : un catalogue de produits est fait\n// pour être lu. Mais c'est une DÉCISION D'ARCHITECTURE, pas un détail de\n// génération : elle doit être prise ici, écrite avec son motif, et vérifiable.\n// Une ressource rendue publique par erreur expose toutes ses lignes.\nvar PUBLIQUE_RE = /^(produits?|articles?|catalogues?|offres?|annonces?|trajets?|avis?|commentaires?|categories?|cat[ée]gories?|crit[èe]res?|bar[èe]mes?|tarifs?|references?|r[ée]f[ée]rentiels?)$/i;\nvar PRIVEE_RE = /(kyc|verif|transaction|paiement|payment|facture|document|message|notification|profil|litige|signalement|reclamation|compte|credit|membre|client|titulaire|personne|dossier|institution|agence)/i;\nvar PII_RE = /(email|courriel|mail|telephone|tel|phone|adresse|address|naissance|piece|identite|nom|prenom)/i;\n\nfunction _decideShared(resources, stores, dataModel) {\n  var partage = {}, motifs = {};\n  var refs = {};\n  // Qui est référencé par qui, d'après les clés étrangères.\n  resources.forEach(function (r) {\n    Object.keys(dataModel[r.name] || {}).forEach(function (f) {\n      if (!/_id$/.test(f) || f === 'user_id') return;\n      refs[f.replace(/_id$/, '').toLowerCase()] = true;\n    });\n  });\n  resources.forEach(function (r) {\n    var sn = (stores[r.name] || {}).store_name || (r.name + 's');\n    var fields = dataModel[r.name] || {};\n    var aUnParent = Object.keys(fields).some(function (f) { return /_id$/.test(f) && f !== 'user_id'; });\n    var estReferencee = !!refs[String(r.name).toLowerCase()] || !!refs[String(sn).toLowerCase().replace(/s$/, '')];\n    var aDesDonneesNominatives = Object.keys(fields).some(function (f) { return PII_RE.test(f); });\n\n    if (aUnParent) return;                                   // ce n'est pas une racine\n    if (PRIVEE_RE.test(sn) || PRIVEE_RE.test(r.name)) return; // nature privée\n    if (aDesDonneesNominatives) return;                      // porte des données nominatives\n    if (!estReferencee && !PUBLIQUE_RE.test(sn)) return;     // ni référencée, ni publique par nom\n\n    partage[sn] = true;\n    motifs[sn] = 'ressource racine ' + (estReferencee ? 'référencée par d\\'autres ressources' : 'au nom de catalogue')\n      + ', sans donnée nominative : lisible par tous les comptes authentifiés, modifiable par son auteur seul';\n  });\n  return { shared: partage, reasons: motifs };\n}\n\nfunction _buildDecisions(resources, stores, dataModel, businessRules) {\n  var indexes = [];\n  var unique = {};\n  var uniqueReasons = {};\n  var cardinalities = [];\n  var part = _decideShared(resources, stores, dataModel);\n\n  // Nom de store depuis un nom singulier, pour résoudre une clé étrangère.\n  var bySingular = {};\n  resources.forEach(function (r) {\n    bySingular[String(r.name).toLowerCase()] = (stores[r.name] || {}).store_name || (r.name + 's');\n  });\n\n  resources.forEach(function (r) {\n    var sn = (stores[r.name] || {}).store_name || (r.name + 's');\n    var fields = dataModel[r.name] || {};\n\n    // ── Index ───────────────────────────────────────────────────────────\n    indexes.push({ store: sn, columns: ['user_id'], reason: 'colonne propriétaire : toute lecture filtre dessus' });\n    Object.keys(fields).forEach(function (f) {\n      if (!/_id$/.test(f) || f === 'user_id') return;\n      indexes.push({ store: sn, columns: [f], reason: 'clé étrangère : sans index, chaque jointure balaie la table entière' });\n\n      // ── Cardinalité ───────────────────────────────────────────────────\n      var parent = f.replace(/_id$/, '');\n      var parentStore = bySingular[parent.toLowerCase()] || (parent + 's');\n      var obligatoire = (requiredOf(r) || []).indexOf(f) >= 0;\n      cardinalities.push({\n        from: parentStore, to: sn,\n        kind: obligatoire ? '1—N' : '0..1—N',\n        via: f,\n        reason: obligatoire\n          ? 'clé étrangère obligatoire : tout ' + singular(sn) + ' appartient à un ' + parent\n          : 'clé étrangère facultative : un ' + singular(sn) + ' peut exister sans ' + parent\n      });\n    });\n\n    // ── Unicité ─────────────────────────────────────────────────────────\n    var u = _decideUnique(r.name, sn, fields, requiredOf(r), businessRules);\n    if (u.fields.length) {\n      unique[sn] = u.fields;\n      uniqueReasons[sn] = u.reasons;\n      u.fields.forEach(function (f) {\n        indexes.push({ store: sn, columns: [f], unique: true, reason: 'unicité : ' + u.reasons[f] });\n      });\n    }\n  });\n\n  function requiredOf(r) { return (stores[r.name] || {}).required_fields || r.required_fields || []; }\n  function singular(s) { return String(s).replace(/ies$/, 'y').replace(/s$/, ''); }\n\n  return { indexes: indexes, unique: unique, unique_reasons: uniqueReasons, cardinalities: cardinalities,\n    shared: part.shared, shared_reasons: part.reasons };\n}\n\n\n// ════════════════════════════════════════════════════════════════════════════\n// LIVRABLES D'ARCHITECTURE — openapi.json et architecture.md déterministes\n// ----------------------------------------------------------------------------\n// Avant : `architecture.md` contenait une phrase, `api_spec.json` une liste\n// d'URL, et aucun des deux n'atteignait le livrable. Un jury ne peut rien\n// faire de cela.\n// ════════════════════════════════════════════════════════════════════════════\n\nfunction _jsonType(t) {\n  var spec = (t && typeof t === 'object') ? t : { type: t };\n  var out = {};\n  if (spec.type === 'enum' && Array.isArray(spec.values)) { out.type = 'string'; out.enum = spec.values; return out; }\n  if (spec.type === 'number') {\n    out.type = 'number';\n    if (spec.min != null) out.minimum = spec.min;\n    if (spec.max != null) out.maximum = spec.max;\n    return out;\n  }\n  if (spec.type === 'date') { out.type = 'string'; out.format = 'date'; return out; }\n  if (spec.type === 'boolean') { out.type = 'boolean'; return out; }\n  out.type = 'string';\n  return out;\n}\n\nfunction _buildOpenApi(pn, resources, stores, dataModel, endpoints, decisions, roles) {\n  var schemas = {};\n  resources.forEach(function (r) {\n    var sn = (stores[r.name] || {}).store_name || (r.name + 's');\n    var fields = dataModel[r.name] || {};\n    var props = {}, required = [];\n    Object.keys(fields).forEach(function (f) { props[f] = _jsonType(fields[f]); });\n    ((stores[r.name] || {}).required_fields || []).forEach(function (f) { if (props[f]) required.push(f); });\n    // Les champs imposés par le serveur sont en lecture seule : les proposer en\n    // écriture ferait croire à un client qu'il peut les fixer.\n    ((stores[r.name] || {}).server_fields || []).forEach(function (f) { if (props[f]) props[f].readOnly = true; });\n    if (props.id) props.id.readOnly = true;\n    if (props.created_at) { props.created_at.readOnly = true; props.created_at.format = 'date-time'; }\n    (decisions.unique[sn] || []).forEach(function (f) {\n      if (props[f]) props[f].description = 'Unique. ' + ((decisions.unique_reasons[sn] || {})[f] || '');\n    });\n    schemas[r.name] = { type: 'object', properties: props, required: required };\n  });\n\n  schemas.Erreur = { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] };\n\n  var paths = {};\n  endpoints.forEach(function (ep) {\n    var p = String(ep.path).replace(/:([a-zA-Z_]+)/g, '{$1}');\n    var seg = String(ep.path).replace(/^\\//, '').split('/')[0];\n    var res = resources.filter(function (r) {\n      return ((stores[r.name] || {}).store_name || (r.name + 's')) === seg;\n    })[0];\n    var ref = res ? { $ref: '#/components/schemas/' + res.name } : null;\n    var m = String(ep.method || 'GET').toLowerCase();\n    paths[p] = paths[p] || {};\n\n    var op = { summary: ep.description || (ep.method + ' ' + ep.path), responses: {} };\n    if (p !== '/health') op.security = [{ cookieAuth: [] }];\n\n    if (/\\{[a-zA-Z_]+\\}/.test(p)) {\n      op.parameters = (p.match(/\\{([a-zA-Z_]+)\\}/g) || []).map(function (x) {\n        return { name: x.slice(1, -1), 'in': 'path', required: true, schema: { type: 'integer' } };\n      });\n    }\n    if ((m === 'post' || m === 'put' || m === 'patch') && ref) {\n      op.requestBody = { required: true, content: { 'application/json': { schema: ref } } };\n    }\n    if (m === 'get' && ref && !/\\{/.test(p)) {\n      op.responses['200'] = { description: 'Liste', content: { 'application/json': { schema: { type: 'array', items: ref } } } };\n    } else if (m === 'delete') {\n      op.responses['200'] = { description: 'Supprimé' };\n    } else if (ref) {\n      op.responses[m === 'post' ? '201' : '200'] = { description: 'Enregistrement', content: { 'application/json': { schema: ref } } };\n    } else {\n      op.responses['200'] = { description: 'OK' };\n    }\n    if (p !== '/health') {\n      op.responses['401'] = { description: 'Session absente ou invalide', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n      op.responses['403'] = { description: 'Enregistrement d\\'un autre titulaire, ou rôle insuffisant', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n    }\n    if (m === 'post' || m === 'put' || m === 'patch') {\n      op.responses['400'] = { description: 'Entrée invalide', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n      if (ref && (decisions.unique[seg] || []).length) {\n        op.responses['409'] = { description: 'Conflit d\\'unicité sur : ' + (decisions.unique[seg] || []).join(', '),\n          content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n      }\n    }\n    if (/\\{/.test(p)) {\n      op.responses['404'] = { description: 'Introuvable', content: { 'application/json': { schema: { $ref: '#/components/schemas/Erreur' } } } };\n    }\n    paths[p][m] = op;\n  });\n\n  return {\n    openapi: '3.1.0',\n    info: {\n      title: pn, version: '1.0.0',\n      description: 'Interface produite par l\\'agent Architect de Forge IA, de façon déterministe, '\n        + 'depuis la spécification normalisée. Les codes de réponse reflètent le comportement '\n        + 'réellement généré, y compris les 401/403 du contrôle d\\'accès et les 409 d\\'unicité.'\n    },\n    servers: [{ url: '/', description: 'Même origine que l\\'interface' }],\n    components: {\n      schemas: schemas,\n      securitySchemes: {\n        cookieAuth: { type: 'apiKey', 'in': 'cookie', name: 'token',\n          description: 'Jeton JWT posé par POST /api/login, en cookie HttpOnly' }\n      }\n    },\n    security: [{ cookieAuth: [] }],\n    paths: paths,\n    'x-roles': roles || []\n  };\n}\n\nfunction _buildArchitectureMd(pn, resources, stores, dataModel, endpoints, decisions, norm, omitted) {\n  var L = [];\n  var sn = function (r) { return (stores[r.name] || {}).store_name || (r.name + 's'); };\n\n  L.push('# Architecture — ' + pn);\n  L.push('');\n  L.push('Document produit **de façon déterministe** depuis la spécification normalisée :');\n  L.push('aucun appel à un modèle de langage n\\'intervient ici, donc deux générations à partir');\n  L.push('du même document donnent la même architecture.');\n  L.push('');\n\n  L.push('## Pile technique');\n  L.push('');\n  L.push('| Élément | Choix |');\n  L.push('|---|---|');\n  L.push('| Exécution | Node.js, Express |');\n  L.push('| Base de données | SQLite (fichier local, better-sqlite3) |');\n  L.push('| Authentification | JWT en cookie HttpOnly, mots de passe hachés (bcrypt) |');\n  L.push('| Interface | page unique servie par le même serveur (pas d\\'origine tierce) |');\n  L.push('');\n\n  L.push('## Ressources et champs');\n  L.push('');\n  resources.forEach(function (r) {\n    var fields = dataModel[r.name] || {};\n    var req = (stores[r.name] || {}).required_fields || [];\n    var srv = (stores[r.name] || {}).server_fields || [];\n    var uq = decisions.unique[sn(r)] || [];\n    L.push('### ' + sn(r));\n    L.push('');\n    L.push('| Champ | Type | Obligatoire | Imposé par le serveur | Unique |');\n    L.push('|---|---|---|---|---|');\n    Object.keys(fields).forEach(function (f) {\n      var t = fields[f];\n      var ty = (t && typeof t === 'object')\n        ? (t.type === 'enum' ? 'énumération (' + (t.values || []).join(', ') + ')'\n          : t.type + (t.min != null ? ', min ' + t.min : '') + (t.max != null ? ', max ' + t.max : ''))\n        : String(t);\n      L.push('| `' + f + '` | ' + ty + ' | ' + (req.indexOf(f) >= 0 ? 'oui' : '—')\n        + ' | ' + (srv.indexOf(f) >= 0 ? 'oui' : '—') + ' | ' + (uq.indexOf(f) >= 0 ? 'oui' : '—') + ' |');\n    });\n    L.push('');\n  });\n\n  L.push('## Relations');\n  L.push('');\n  if (decisions.cardinalities.length) {\n    L.push('| Parent | Cardinalité | Enfant | Clé | Motif |');\n    L.push('|---|---|---|---|---|');\n    decisions.cardinalities.forEach(function (c) {\n      L.push('| ' + c.from + ' | ' + c.kind + ' | ' + c.to + ' | `' + c.via + '` | ' + c.reason + ' |');\n    });\n  } else {\n    L.push('Aucune relation entre ressources : la spécification n\\'en déclare pas.');\n  }\n  L.push('');\n\n  L.push('## Décisions d\\'architecture');\n  L.push('');\n  L.push('Chacune est déterministe et motivée. Elles sont écrites ici pour pouvoir être');\n  L.push('**contestées** : une décision d\\'architecture qu\\'on ne peut pas discuter n\\'en est pas une.');\n  L.push('');\n\n  L.push('### Index');\n  L.push('');\n  L.push('| Table | Colonne(s) | Type | Motif |');\n  L.push('|---|---|---|---|');\n  decisions.indexes.forEach(function (i) {\n    L.push('| ' + i.store + ' | `' + i.columns.join('`, `') + '` | ' + (i.unique ? 'unique' : 'simple') + ' | ' + i.reason + ' |');\n  });\n  L.push('');\n\n  L.push('### Unicité');\n  L.push('');\n  var uKeys = Object.keys(decisions.unique);\n  if (uKeys.length) {\n    L.push('Un identifiant naturel ne doit pas pouvoir désigner deux enregistrements. Cette');\n    L.push('décision est prise sur le NOM du champ ou sur une règle métier explicite, et elle');\n    L.push('est volontairement étroite : une contrainte abusive ferait échouer une écriture');\n    L.push('légitime en production, ce qui est pire que son absence.');\n    L.push('');\n    L.push('| Table | Champ | Motif de la décision |');\n    L.push('|---|---|---|');\n    uKeys.forEach(function (k) {\n      (decisions.unique[k] || []).forEach(function (f) {\n        L.push('| ' + k + ' | `' + f + '` | ' + ((decisions.unique_reasons[k] || {})[f] || '') + ' |');\n      });\n    });\n    L.push('');\n    L.push('Conséquence : une seconde écriture portant la même valeur répond **409**, et non une');\n    L.push('erreur interne.');\n  } else {\n    L.push('Aucun champ retenu : la spécification ne déclare pas d\\'identifiant naturel et aucun');\n    L.push('nom de champ n\\'en désigne un. Les doublons métier restent donc possibles — c\\'est un');\n    L.push('point à trancher avec le porteur du besoin, pas à décider à sa place.');\n  }\n  L.push('');\n\n  L.push('### Ressources lisibles par tous');\n  L.push('');\n  var sKeys = Object.keys(decisions.shared || {});\n  if (sKeys.length) {\n    L.push('Ces ressources perdent volontairement le filtre par propriétaire en LECTURE : tout');\n    L.push('compte authentifié les voit. Elles restent modifiables par leur auteur seul.');\n    L.push('');\n    L.push('| Table | Motif de la décision |');\n    L.push('|---|---|');\n    sKeys.forEach(function (k) { L.push('| ' + k + ' | ' + ((decisions.shared_reasons || {})[k] || '') + ' |'); });\n    L.push('');\n    L.push('**À relire avant toute mise en service.** Une ressource rendue lisible par erreur');\n    L.push('expose toutes ses lignes à tous les comptes. La décision est prise sur trois critères —');\n    L.push('racine sans parent, référencée par d\\'autres ou nommée comme un catalogue, sans champ');\n    L.push('nominatif — et elle peut se tromper. Elle est écrite ici pour être contestée.');\n  } else {\n    L.push('Aucune. Toute lecture est filtrée par son propriétaire.');\n  }\n  L.push('');\n\n  L.push('## Interface de programmation');\n  L.push('');\n  L.push('La description complète est dans `openapi.json` (OpenAPI 3.1), utilisable telle quelle');\n  L.push('dans un outil de test. Résumé :');\n  L.push('');\n  L.push('| Méthode | Chemin | Rôle |');\n  L.push('|---|---|---|');\n  endpoints.forEach(function (ep) { L.push('| ' + ep.method + ' | `' + ep.path + '` | ' + (ep.description || '') + ' |'); });\n  L.push('');\n\n  var roles = Array.isArray(norm.actors) ? norm.actors : [];\n  if (roles.length) {\n    L.push('## Rôles');\n    L.push('');\n    roles.forEach(function (r) { L.push('- ' + (typeof r === 'string' ? r : (r.name || JSON.stringify(r)))); });\n    L.push('');\n  }\n\n  var nf = Array.isArray(norm.non_functional) ? norm.non_functional : [];\n  if (nf.length) {\n    L.push('## Exigences non fonctionnelles retenues');\n    L.push('');\n    nf.forEach(function (x) { L.push('- ' + String((x && (x.rule || x.text)) || x)); });\n    L.push('');\n  }\n\n  if ((omitted || []).length) {\n    L.push('## Hors périmètre de cette génération');\n    L.push('');\n    L.push('Ces ressources figurent dans la spécification mais ne sont pas couvertes. Elles sont');\n    L.push('nommées ici plutôt que perdues en silence :');\n    L.push('');\n    (omitted || []).forEach(function (x) { L.push('- ' + x); });\n    L.push('');\n  }\n\n  L.push('---');\n  L.push('');\n  L.push('Produit le ' + new Date().toISOString() + ' par l\\'agent Architect de Forge IA.');\n  return L.join('\\n') + '\\n';\n}\n\nconst inp = $input.first().json;\nconst sc  = inp.structured_context || '';\n\nif (!sc || sc.length < 20) {\n  return [{ json: { ...inp, _use_deterministic: false } }];\n}\n\nlet norm;\ntry { norm = JSON.parse(sc); }\ncatch(e) { return [{ json: { ...inp, _use_deterministic: false } }]; }\n\nconst resources = Array.isArray(norm.resources) ? norm.resources : [];\nconst routes    = Array.isArray(norm.routes)    ? norm.routes    : [];\n\nif (resources.length === 0) {\n  return [{ json: { ...inp, _use_deterministic: false } }];\n}\n\nconst pn = norm.project_name || inp.project_name || 'Application';\n\n// Construire priority_endpoints\nconst endpoints = [];\nendpoints.push({ method: 'GET', path: '/health', description: 'health check — retourne {status, uptime}' });\nroutes.filter(r => r.path !== '/health').forEach(r => {\n  endpoints.push({ method: r.method, path: r.path, description: r.description || (r.method + ' ' + r.path) });\n});\nconst cappedEndpoints = capEndpointsByResource(endpoints, MAX_RESOURCES);\n\n// Une ressource écartée par le plafond doit être DITE, jamais perdue en silence.\nconst _keptSegs = {};\ncappedEndpoints.forEach(function (ep) { _keptSegs[ep.path.replace(/^\\//, '').split('/')[0]] = 1; });\nconst _omitted = resources.filter(function (r) { return !_keptSegs[r.name_plural || (r.name + 's')]; })\n  .map(function (r) { return r.name_plural || r.name; });\n\n// Construire data_model et stores\nconst dataModel = {};\nconst stores    = {};\nresources.forEach(res => {\n  const resName = res.name;\n  const fields  = Object.assign({ id: 'number', created_at: 'string' }, res.fields || {});\n  dataModel[resName] = fields;\n  stores[resName] = {\n    store_name:     res.name_plural || (resName + 's'),\n    required_fields: (res.required_fields || []).filter(f => !['id','created_at'].includes(f)),\n    server_fields:  (res.server_fields || []).filter(f => !['id','created_at'].includes(f)),\n    shared:         (res.shared === true) || (Array.isArray(norm.shared_resources) && norm.shared_resources.indexOf(res.name_plural || (resName + 's')) >= 0)\n  };\n});\n\n// Les décisions, prises AVANT de composer les artifacts : elles en font partie.\nconst decisions = _buildDecisions(resources, stores, dataModel,\n  Array.isArray(norm.business_rules) ? norm.business_rules : []);\n// L'unicité décidée descend dans chaque store : c'est le Backend qui l'applique.\nObject.keys(stores).forEach(function (k) {\n  const _sn = stores[k].store_name;\n  stores[k].unique_fields = decisions.unique[_sn] || [];\n  // Le partage est DÉCIDÉ ici, et le Backend l'applique au lieu de le redéduire.\n  if (decisions.shared[_sn]) stores[k].shared = true;\n  stores[k].shared_decided_by = 'architect';\n});\n\nconst artifacts = {\n  stack:       'Node.js / Express',\n  architecture:'MVC',\n  // `auth: 'none'` et `database: 'none'` étaient faux : le Backend génère\n  // toujours une authentification JWT en cookie et une base SQLite. Une\n  // métadonnée qui contredit le code produit vaut moins que pas de métadonnée.\n  auth:        'jwt-cookie',\n  database:    'sqlite',\n  decisions:   decisions,\n  project_name: pn,\n  mvp_scope:   'MVP ' + pn + ' — génération déterministe depuis spec normalisée',\n  priority_endpoints: cappedEndpoints,\n  data_model:  dataModel,\n  stores:      stores,\n  shared_resources: (Array.isArray(norm.shared_resources) ? norm.shared_resources : Object.keys(stores).filter(function(k){ return stores[k].shared; }).map(function(k){ return stores[k].store_name; })),\n  roles:       (Array.isArray(norm.actors) ? norm.actors : []),\n  permissions: (norm.permissions && typeof norm.permissions === 'object' && !Array.isArray(norm.permissions) ? norm.permissions : {}),\n  deferred:    _omitted.length ? _omitted.map(function (x) { return 'Ressource « ' + x + ' » non couverte : au-delà du plafond de ' + MAX_RESOURCES + ' ressources par application.'; }) : [],\n  business_rules: (Array.isArray(norm.business_rules) ? norm.business_rules : []),\n  non_functional: (Array.isArray(norm.non_functional) ? norm.non_functional : []),\n  file_manifest: ['server.js','package.json','.env.example','frontend/index.html','frontend/style.css','frontend/app.js']\n};\n\nreturn [{\n  json: {\n    _use_deterministic: true,\n    agent:    'architect',\n    stage:    'design',\n    task_id:  inp.task_id || 'unknown',\n    summary:  pn + ' — architecture générée depuis spec normalisée',\n    files: [\n      { path: 'architecture.md', content: _buildArchitectureMd(pn, resources, stores, dataModel, cappedEndpoints, decisions, norm, _omitted) },\n      { path: 'openapi.json',    content: JSON.stringify(_buildOpenApi(pn, resources, stores, dataModel, cappedEndpoints, decisions, artifacts.roles), null, 2) },\n      // Conservé : le panel et les générations déjà enregistrées le lisent.\n      { path: 'api_spec.json',   content: JSON.stringify({ endpoints: cappedEndpoints }, null, 2) }\n    ],\n    artifacts,\n    warnings: _omitted.length ? ['Ressources non couvertes (plafond ' + MAX_RESOURCES + ') : ' + _omitted.join(', ')] : [],\n    errors:   []\n  }\n}];"
+   },
+   "id": "a5dd1f2e-b34d-4eb4-a11c-dd71f7929764",
+   "name": "Build Deterministic Artifacts",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    272,
+    -1072
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 3
+     },
+     "conditions": [
+      {
+       "id": "dd48e160-6fab-4a6a-9ff0-2aa3b4e37b39",
+       "leftValue": "={{ $json._use_deterministic }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "4d198a37-5ce8-49db-8932-65c8d64b302d",
+   "name": "IF Deterministic?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.3,
+   "position": [
+    464,
+    -1072
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// Charge utile du failover (LLM gratuit, ex. Groq) — construite ici car $('…').first()\n// ne se résout pas dans le body d'un httpRequest (règle R2). Le nœud HTTP envoie ={{ $json }}.\nconst src = $('Build Payload').first().json;\nconst out = {\n  // Le secours doit se nommer comme l'appel principal : sans profil ni\n  // agent, le journal de la passerelle attribuerait l'appel à « inconnu ».\n  profil: 'code', agent: 'Architect', task_id: src.task_id || (typeof input !== 'undefined' && input && input.task_id) || null, model: $env.FALLBACK_LLM_MODEL || 'llama-3.3-70b-versatile', messages: src.messages || [] };\nif (typeof src.temperature === 'number') out.temperature = src.temperature;\nif (typeof src.top_p === 'number') out.top_p = src.top_p;\n// Les modèles gratuits plafonnent la sortie : on borne max_tokens pour éviter un 400\nout.max_tokens = Math.min(Number(src.max_tokens) || 4096, Number($env.FALLBACK_LLM_MAX_TOKENS) || 8000);\nreturn [{ json: out }];"
+   },
+   "id": "bace4d36-7b55-4549-853f-14a6e4ac7d2c",
+   "name": "Fallback Payload",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1608,
+    -440
+   ]
+  }
+ ],
+ "pinData": {},
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "Validation & normalisation de l’input",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validation & normalisation de l’input": {
+   "main": [
+    [
+     {
+      "node": "Build Deterministic Artifacts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validation structurelle": {
+   "main": [
+    [
+     {
+      "node": "Format Final Output",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build Payload": {
+   "main": [
+    [
+     {
+      "node": "LLM - Architect (Mistral)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build Prompt (Architect)": {
+   "main": [
+    [
+     {
+      "node": "Build Payload",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Format Final Output": {
+   "main": [
+    [
+     {
+      "node": "Format Standard Output",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Parse & Validate LLM Output": {
+   "main": [
+    [
+     {
+      "node": "Validation structurelle",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Format Standard Output": {
+   "main": [
+    [
+     {
+      "node": "Respond to Webhook",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IF Groq Key1 Valid?": {
+   "main": [
+    [
+     {
+      "node": "Parse & Validate LLM Output",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Fallback Payload",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IF Groq Key2 Valid?": {
+   "main": [
+    [
+     {
+      "node": "Parse & Validate LLM Output",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Architect Fallback Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Architect Fallback Error": {
+   "main": [
+    [
+     {
+      "node": "Respond to Webhook",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build Deterministic Artifacts": {
+   "main": [
+    [
+     {
+      "node": "IF Deterministic?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IF Deterministic?": {
+   "main": [
+    [
+     {
+      "node": "Validation structurelle",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Build Prompt (Architect)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "LLM - Architect (Mistral)": {
+   "main": [
+    [
+     {
+      "node": "IF Groq Key1 Valid?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Fallback Payload",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "LLM - Architect Retry": {
+   "main": [
+    [
+     {
+      "node": "IF Groq Key2 Valid?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Architect Fallback Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Fallback Payload": {
+   "main": [
+    [
+     {
+      "node": "LLM - Architect Retry",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": true,
+ "settings": {
+  "executionOrder": "v1",
+  "binaryMode": "separate",
+  "availableInMCP": false
+ },
+ "meta": {
+  "templateCredsSetupCompleted": true,
+  "instanceId": "c77e41168b0abc4c9e72e3dfa70fb293d0acb289b40b847421933eadc146e082"
+ },
+ "tags": [],
+ "id": "e856f23ba0a43093"
 }
