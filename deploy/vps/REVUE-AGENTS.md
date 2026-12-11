@@ -40,7 +40,7 @@ elle répond `ERROR` (ou `WARN` si un livrable de secours existe), et le Go/No-G
 
 <!-- MESURES:DEBUT (produit par bench/revue.js — ne pas éditer à la main) -->
 
-### Mesures du 2026-12-10
+### Mesures du 2026-12-11
 
 | Mesure | Valeur |
 |---|---|
