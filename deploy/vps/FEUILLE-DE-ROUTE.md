@@ -27,7 +27,7 @@ jours, L ≈ plus de deux jours.
 | **D · Verdict prouvé** | Go/No-Go en deux phases, verdict à trois niveaux, `PREUVES.md` dans le livrable | 9 cahiers des charges sur 9 en « prouvé par exécution » |
 | **E · Architecte réel** | Index, unicité, cardinalités, décision de partage motivée, `openapi.json` et `architecture.md` | `bench/chaine.js` : 153 vérifications |
 | **F · Interface éprouvée** | L'application sert sa propre interface ; parcours complet dans Chromium ; documentation d'API exécutable | `bench/front.js` : 154 vérifications, cinq défauts trouvés |
-| **Chaîne complète** | Quatorze cahiers des charges professionnels, du document à l'application interrogée | 605 vérifications des douze bancs sans le Drive (393 pour la chaîne avec ses quatorze PDF), 107 tests d'applications, 0 échec |
+| **Chaîne complète** | Quatorze cahiers des charges professionnels, du document à l'application interrogée | 667 vérifications des treize bancs sans le Drive (393 pour la chaîne avec ses quatorze PDF), 107 tests d'applications, 0 échec |
 
 ## 2. Reste à faire, par priorité
 
@@ -113,7 +113,8 @@ colonne calculée, pièces jointes) ont été retirées de la liste.
 | 3.4 | ~~Banc d'essai de bout en bout de l'Orchestrateur~~ **Fait le 4/12** : `bench/orchestrateur.js`, 102 nœuds, 5 scénarios, 37 vérifications | revue | — |
 | 3.5 | Intégration continue GitHub : banc + tests des générateurs à chaque push | revue | S |
 | 3.6 | Mémoire : réindexer si la clé d'embeddings revient (vecteurs Mistral et locaux non comparables) | revue Knowledge | S |
-| 3.7 | Rejouer au banc le chemin « amélioration par LLM » du Frontend | revue Frontend | S |
+| ~~3.7~~ | ~~Rejouer au banc le chemin « amélioration par LLM » du Frontend~~ — **fait le 23 décembre 2026** par `bench/adversaire.js` et `bench.js` ; il a révélé que ce chemin livrait du code de modèle non vérifié | revue Frontend | S |
+| **3.8** | **Décider du mode amélioration du Frontend.** C'est le SEUL endroit où Forge accepte du code écrit par un modèle. Il est désormais contenu (contrôle d'ajout, CSP) et déclaré, mais un contrôle statique d'un JavaScript arbitraire n'est jamais sûr. La correction de fond est celle du Backend : le modèle propose des changements d'interface dans un vocabulaire fermé (filtre, colonne, tri, regroupement), les gabarits écrivent le code. Elle retire la retouche libre d'app.js : c'est une décision de produit, à prendre avant soutenance | banc de l'adversaire, 23/12 | L |
 
 ### Priorité 4 — Multi-plateforme (phase C)
 | # | Tâche | Effort |

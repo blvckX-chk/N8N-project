@@ -67,14 +67,30 @@ contribution du modèle doit être bornée, vérifiée et déclarée.
 
 ## Les bancs
 
-Douze bancs, agrégés par `deploy/vps/bench/revue.js`, **qui calcule le
+Treize bancs, agrégés par `deploy/vps/bench/revue.js`, **qui calcule le
 total** :
 
 ```
 bench.js  apps.js  socle.js  orchestrateur.js  front.js  chaine.js
 llm.js    couverture.js  sources.js  cycle.js  orchestrateur-reel.js
-images.js  generation.js
+images.js  generation.js  adversaire.js
 ```
+
+Les entrées d'épreuve des agents vivent dans `bench/agents-fixtures.js`,
+partagé par `bench.js` et `adversaire.js` : une seule source, pas deux vérités.
+
+`adversaire.js` confronte chaque agent qui appelle un modèle — liste **dérivée**
+des workflows — à huit comportements hostiles. Un agent qui gagne un chemin LLM
+y entre sans qu'on y pense ; s'il n'a pas d'entrée qui atteint son modèle, le
+banc échoue. Toute règle dupliquée par nécessité entre workflows (n8n n'importe
+pas de module) doit être vérifiée **identique** par un banc : c'est le cas de
+`FORGE_IDENT`, la règle des identifiants.
+
+Deux conventions communes à tous les agents :
+- **`degraded: true` au premier niveau** pour dire « je me suis dégradé » —
+  pas un dialecte par agent ;
+- **PASS veut dire « tout ce qui a été demandé a été fait »** : un résultat
+  dégradé rend WARN, transmis au pipeline si le livrable est sain.
 
 Un total ne vaut que ce que valent ses entrées : `chaine.js` exige
 `FORGE_SPECS_DIR` pointant les quatorze PDF du Drive, `sources.js` exige

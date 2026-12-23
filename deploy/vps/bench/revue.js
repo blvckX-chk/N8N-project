@@ -74,6 +74,7 @@ const cycle = lire('cycle-report.json');
 const orchReel = lire('orchestrateur-reel-report.json');
 const images = lire('images-report.json');
 const generation = lire('generation-report.json');
+const adversaire = lire('adversaire-report.json');
 if (!agents) {
   console.error('report.json absent : lance d\'abord `node deploy/vps/bench/bench.js <dossier app>`');
   process.exit(2);
@@ -142,6 +143,15 @@ if (chaine) {
   bloc += '| Chaîne complète — lectures qui couvrent leur document | ' + lus + ' / ' + docs.length + ' |\n';
   bloc += '| Chaîne complète — vérifications | ' + (chaine.verifications || []).length + ' |\n';
   bloc += '| Chaîne complète — en échec | ' + chaine.en_echec + ' |\n';
+}
+if (adversaire) {
+  // La matrice dit combien de paires agent × adversaire ont été RÉELLEMENT
+  // éprouvées : une cellule où le modèle n'a pas été appelé ne compte pas.
+  const ag = adversaire.agents || [];
+  const nAdv = (adversaire.adversaires || []).length;
+  bloc += '| Adversaire modèle — agents à chemin LLM éprouvés | ' + ag.length + ' × ' + nAdv + ' comportements hostiles |\n';
+  bloc += '| Adversaire modèle — vérifications | ' + (adversaire.verifications || []).length + ' |\n';
+  bloc += '| Adversaire modèle — en échec | ' + adversaire.en_echec + ' |\n';
 }
 if (generation) {
   const v = generation.verifications || [];
@@ -221,12 +231,13 @@ const total = [
   cycle ? (cycle.verifications || []).length : 0,
   orchReel ? (orchReel.verifications || []).length : 0,
   images ? (images.verifications || []).length : 0,
-  generation ? (generation.verifications || []).length : 0
+  generation ? (generation.verifications || []).length : 0,
+  adversaire ? (adversaire.verifications || []).length : 0
 ].reduce(function (a, b) { return a + b; }, 0);
 const echecs = [apps && apps.cas_en_echec, socle && socle.en_echec, orch && orch.en_echec,
   chaine && chaine.en_echec, front && front.echecs, passerelle && passerelle.en_echec,
   sources && sources.en_echec, cycle && cycle.en_echec, orchReel && orchReel.en_echec, images && images.en_echec,
-  generation && generation.en_echec]
+  generation && generation.en_echec, adversaire && adversaire.en_echec]
   .reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
 bloc += '| **Total des bancs — vérifications** | **' + total + '** |\n';
 bloc += '| **Total des bancs — en échec** | **' + echecs + '** |\n';
