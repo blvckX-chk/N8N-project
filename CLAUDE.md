@@ -31,6 +31,13 @@ d'un mémoire de master en sécurité informatique (IFRI/UAC).
 par IA, les propriétés de sécurité viennent de la partie déterministe ; la
 contribution du modèle doit être bornée, vérifiée et déclarée.
 
+**Le modèle n'écrit de code nulle part.** Il propose des données dans un
+vocabulaire fermé — des types de champs au Backend, des directives d'interface
+au Frontend — qu'un nœud de vérification contrôle et que les gabarits
+appliquent. Depuis le 23 décembre 2026, c'est vrai sans exception, et
+l'invariant I3 du banc de l'adversaire le mesure : une charge hostile glissée
+par le modèle n'atteint jamais les fichiers livrés.
+
 ## Intentions permanentes
 
 - **Les spécifications vivent dans le Drive, jamais dans le dépôt.**

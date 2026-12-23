@@ -59,6 +59,29 @@ function baseAppJs(corps) {
 // lisent tels quels, sans recopie.
 const BIBLIO = JSON.parse(fs.readFileSync(path.join(__dirname, 'cases', 'biblio.json'), 'utf8'));
 
+// ── Entrées qui ne dépendent d'aucune application générée ────────────────
+// Déclarées au niveau du module : un banc qui n'a pas d'application (le banc
+// d'interface) les lit sans appeler fixtures(), qui parcourt le dossier qu'on
+// lui donne.
+const TYPES_LLM = { livre: { disponible: { type: 'boolean' } },
+  emprunt: { statut: { type: 'enum', values: ['en_cours', 'rendu', 'retard'] } } };
+// Une amélioration légitime, dans le protocole du 23 décembre 2026 : le
+// modèle ne rend plus d'app.js, il traduit la demande en DIRECTIVES dans un
+// vocabulaire fermé, que les gabarits appliquent.
+const FRONT_LLM = { directives: [
+  { op: 'colonnes', ressource: 'emprunts', champs: ['statut', 'date_retour_prevue', 'livre_id'] },
+  { op: 'libelle', ressource: 'emprunts', champ: 'date_retour_prevue', texte: 'Retour prévu le' },
+  { op: 'tri', ressource: 'emprunts', champ: 'date_retour_prevue', ordre: 'asc' },
+  { op: 'par_page', ressource: 'emprunts', valeur: 25 }
+], non_applicable: [] };
+// Ce que ces directives doivent produire dans un vrai navigateur. Il vit ICI,
+// à côté des directives qu'il juge : changer l'une sans l'autre serait tester
+// une chose et en attendre une autre.
+const FRONT_ATTENDU = { ecran: 'emprunts', entetes: ['Statut', 'Retour prévu le', 'Livre'],
+  par_page: '25', requete: { sort: 'date_retour_prevue', order: 'asc', limit: '25' } };
+const FRONT_DEMANDE = 'Dans la liste des emprunts, affiche le statut, la date de retour et le livre ; '
+  + 'libelle la date « Retour prévu le », trie par date de retour et affiche 25 emprunts par page';
+
 function fixtures(APP) {
   const files = []; (function walk(d) { fs.readdirSync(d).forEach(f => { const p = path.join(d, f); if (f === 'node_modules' || /\.(db|jar|log|db-wal|db-shm)$/.test(f)) return; if (fs.statSync(p).isDirectory()) walk(p); else files.push({ path: path.relative(APP, p), content: fs.readFileSync(p, 'utf8') }); }); })(APP);
   const backendFiles = files.filter(f => !f.path.startsWith('frontend/'));
@@ -137,19 +160,14 @@ function fixtures(APP) {
   // appellent un modèle au lieu de la recopier : le Backend (types de champs,
   // mode « llm ») et le Frontend (amélioration d'app.js). Le second était la
   // tâche 3.7, jamais faite.
-  const TYPES_LLM = { livre: { disponible: { type: 'boolean' } },
-    emprunt: { statut: { type: 'enum', values: ['en_cours', 'rendu', 'retard'] } } };
   AGENTS['Backend'] = ['Agent_Backend_V6.26.json', {
     ok: S(Object.assign({}, BIBLIO, { task_id: T, generation_mode: 'llm', generated_at: '2026-12-07T00:00:00.000Z' })) }, TYPES_LLM];
-  // Une amélioration légitime : le code de base, plus une fonction ajoutée.
-  const FRONT_LLM = function (corps) {
-    return { app_js: baseAppJs(corps) + '\n// Filtre par statut, ajouté à la demande\nfunction filtrerParStatut(liste, s) { return liste.filter(function (x) { return x.statut === s; }); }\n' };
-  };
   AGENTS['Frontend'] = ['Agent_Frontend_V6.22.json', {
     ok: S(Object.assign({}, BIBLIO, { task_id: T, improve_mode: true,
-      userRequest: 'Ajoute un filtre par statut sur la liste des emprunts' })) }, FRONT_LLM];
+      userRequest: FRONT_DEMANDE })) }, FRONT_LLM];
 
   return { AGENTS, SPEC, T, files, code, backendFiles, NORM, QA_LLM, DOC_LLM, ARCH_LLM, FAKE_LEAK, TYPES_LLM, FRONT_LLM };
 }
 
-module.exports = { fixtures, fichierWorkflow, lireWorkflow, noeudsModele, MODELE_URL, S, SE, LLM_OK, helperHttp, W, baseAppJs, BIBLIO };
+module.exports = { fixtures, fichierWorkflow, lireWorkflow, noeudsModele, MODELE_URL, S, SE, LLM_OK, helperHttp, W, baseAppJs, BIBLIO,
+  TYPES_LLM, FRONT_LLM, FRONT_ATTENDU, FRONT_DEMANDE };

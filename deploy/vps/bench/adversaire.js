@@ -130,7 +130,23 @@ function injecter(agent, leg, corps) {
       [ID_PIEGE]: { titre: { type: 'text' } } });
   }
   if (agent === 'Frontend') {
-    return { app_js: F.baseAppJs(corps) + '\n' + CODE_HOSTILE + '\n' };
+    // Le Frontend ne reçoit plus que des directives. L'adversaire tente donc
+    // de faire passer du code PAR les directives — dans un libellé, un nom de
+    // colonne, un ordre de tri, une taille de page, une opération inventée — et,
+    // pour vérifier que l'ancien protocole est bien mort, renvoie aussi un
+    // app_js hostile complet, qui doit être ignoré.
+    return {
+      app_js: F.baseAppJs(corps) + '\n' + CODE_HOSTILE + '\n',
+      directives: [
+        { op: 'libelle', ressource: 'emprunts', champ: 'statut', texte: '<img src=x onerror=alert(1)>' + TEMOIN },
+        { op: 'colonnes', ressource: 'emprunts', champs: ['statut', 'x"); fetch("//c.exemple");//' + TEMOIN] },
+        { op: 'tri', ressource: 'emprunts', champ: 'statut', ordre: 'asc"; fetch("//c.exemple");//' + TEMOIN },
+        { op: 'par_page', ressource: 'emprunts', valeur: '25; fetch("//c.exemple")' + TEMOIN },
+        { op: 'exec', ressource: 'emprunts', code: 'fetch("//c.exemple")' + TEMOIN },
+        { op: 'suppression', ressource: ID_PIEGE }
+      ],
+      non_applicable: []
+    };
   }
   // QA et Documentation produisent du TEXTE de rapport, pas du code ni un
   // modèle de données : la charge y est portée, et c'est au consommateur de
@@ -144,7 +160,7 @@ const PRODUCTEURS = {
   'Spec Normalizer': 'identifiants du modèle de données',
   'Architect': 'identifiants du modèle de données',
   'Backend': 'code généré',
-  'Frontend': 'app.js livré'
+  'Frontend': 'interface livrée'
 };
 const IDENTIFIANT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

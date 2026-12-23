@@ -46,6 +46,7 @@ const net = require('net');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const n8n = require('./n8nrun');
+const F = require('./agents-fixtures');
 
 const WFDIR = path.join(__dirname, '..', 'workflows');
 const CASES = path.join(__dirname, 'cases');
@@ -129,11 +130,17 @@ try { chromium = require('playwright').chromium; } catch (e) { /* signalé plus 
 // ════════════════════════════════════════════════════════════════════════════
 // Un cas
 // ════════════════════════════════════════════════════════════════════════════
-async function unCas(nomCas) {
+// `amelioration` : la demande d'amélioration, la réponse du modèle et ce
+// qu'elle doit produire. Le modèle ne rend que des DIRECTIVES : ce cas prouve,
+// dans un vrai navigateur, que les gabarits les appliquent — une interface
+// AMÉLIORÉE ouverte pour de vrai (tâche 1.13).
+async function unCas(nomCas, amelioration) {
+  const nomFichier = nomCas;
+  if (amelioration) nomCas = nomCas + '+amelioration';
   scope = nomCas;
   console.log('\n── ' + nomCas + ' ' + '─'.repeat(Math.max(0, 66 - nomCas.length)));
   const fiche = { cas: nomCas };
-  const entree = JSON.parse(fs.readFileSync(path.join(CASES, nomCas + '.json'), 'utf8'));
+  const entree = JSON.parse(fs.readFileSync(path.join(CASES, nomFichier + '.json'), 'utf8'));
 
   // ── Génération ────────────────────────────────────────────────────────────
   // Chaque agent reçoit sa PROPRE copie de l'entrée. Ce n'est pas une
@@ -156,7 +163,22 @@ async function unCas(nomCas) {
     priority_endpoints: (back.priority_endpoints || []).length ? back.priority_endpoints : entree.priority_endpoints,
     roles: back.roles || entree.roles, permissions: back.permissions || entree.permissions
   });
-  const rf = await n8n.run(wf('Agent_Frontend'), entreeFront, { http: llmCoupe, helperHttp: llmCoupe, env: {} });
+  let httpFront = llmCoupe;
+  if (amelioration) {
+    // Les nœuds qui appellent un modèle sont DÉRIVÉS du workflow, pas nommés.
+    const modele = new Set(F.noeudsModele(wf('Agent_Frontend')));
+    entreeFront.improve_mode = true;
+    entreeFront.userRequest = amelioration.demande;
+    httpFront = async function (nom) { return modele.has(nom) ? F.LLM_OK(amelioration.reponse) : llmCoupe(); };
+  }
+  const rf = await n8n.run(wf('Agent_Frontend'), entreeFront, { http: httpFront, helperHttp: llmCoupe, env: {} });
+  if (amelioration) {
+    const dr = (rf.response || {}).directives || {};
+    check(!rf.crash && (rf.response || {}).status === 'PASS' && (dr.retenues || []).length === amelioration.reponse.directives.length,
+      nomCas + ' — les directives du modèle sont toutes retenues, et l\'agent rend PASS',
+      'statut ' + (rf.response || {}).status + ', ' + (dr.retenues || []).length + ' directive(s) retenue(s) sur '
+        + amelioration.reponse.directives.length + ', app.js : ' + (rf.response || {}).app_js_source);
+  }
   const front = rf.response || {};
 
   // Les ressources attendues sont celles que le pipeline remet au Frontend, et
@@ -232,6 +254,11 @@ async function unCas(nomCas) {
     // console ne porte pas l'URL. On tient donc le journal des réponses
     // refusées à côté, pour qu'un échec soit diagnosticable sans relancer.
     const erreurs = [], http4xx = [], refus = [];
+    // Toutes les requêtes GET depuis l'ouverture : une liste est chargée dès la
+    // connexion, et une écoute posée plus tard ne la voyait pas — c'est ce
+    // qu'a fait la première version du contrôle des directives.
+    const requetesGet = [];
+    p.on('request', function (rq) { if (rq.method() === 'GET') requetesGet.push(rq.url()); });
     p.on('console', function (m) { if (m.type() === 'error') erreurs.push(m.text().slice(0, 200)); });
     p.on('pageerror', function (e) { erreurs.push('exception : ' + String(e.message).slice(0, 200)); });
     p.on('response', function (r) {
@@ -460,6 +487,39 @@ async function unCas(nomCas) {
       essai.trouve ? String(essai.sortie || '').split('\n').slice(0, 2).join(' — ') : 'opération GET /' + cible.nom + ' absente de la page');
     await p.screenshot({ path: path.join(SHOTS, nomCas + '-api.png'), fullPage: false });
 
+    // ── Amélioration : les directives, vues dans le navigateur ─────────────
+    if (amelioration) {
+      const att = amelioration.attendu;
+      // Afficher l'écran, puis FORCER un rechargement par le bouton de la page :
+      // la requête qui suit prouve que tri et pagination tiennent d'un
+      // chargement à l'autre, et pas seulement au premier.
+      await p.evaluate(function (n) { showPage(n); }, att.ecran);
+      await p.waitForTimeout(800);
+      const avantActualiser = requetesGet.length;
+      await p.evaluate(function (n) { const b = document.querySelector('[data-refresh="' + n + '"]'); if (b) b.click(); }, att.ecran);
+      await p.waitForTimeout(1500);
+      const vues = requetesGet.slice(avantActualiser).filter(function (u) { return u.indexOf('/' + att.ecran + '?') >= 0; });
+      const etat = await p.evaluate(function (n) {
+        const t = document.getElementById('table-' + n);
+        const sel = document.querySelector('[data-limit="' + n + '"]');
+        return { entetes: t ? Array.prototype.slice.call(t.querySelectorAll('thead th.th-sort')).map(function (x) { return x.textContent.trim(); }) : null,
+          parPage: sel ? sel.value : null };
+      }, att.ecran);
+      check(JSON.stringify(etat.entetes) === JSON.stringify(att.entetes),
+        nomCas + ' — les colonnes et le libellé demandés s\'affichent, dans l\'ordre',
+        'affiché : ' + JSON.stringify(etat.entetes) + ' — attendu : ' + JSON.stringify(att.entetes));
+      check(etat.parPage === att.par_page, nomCas + ' — la taille de page demandée est présélectionnée',
+        'sélecteur : ' + etat.parPage);
+      const q = vues.length ? new URL(vues[vues.length - 1]).searchParams : null;
+      check(!!q && Object.keys(att.requete).every(function (k) { return q.get(k) === att.requete[k]; }),
+        nomCas + ' — la liste est demandée au serveur triée et paginée comme demandé',
+        vues.length ? vues[vues.length - 1].replace(B, '') : 'aucune requête de liste observée');
+      const refuse = refus.filter(function (l) { return l.indexOf('/' + att.ecran + '?') >= 0; });
+      check(vues.length > 0 && !refuse.length, nomCas + ' — le serveur accepte ce tri et cette pagination',
+        refuse.length ? refuse.join(', ') : vues.length + ' requête(s), aucune refusée');
+      await p.screenshot({ path: path.join(SHOTS, nomCas + '-directives.png'), fullPage: false });
+    }
+
     // ── 7. Déconnexion ─────────────────────────────────────────────────────
     await p.evaluate(function () { if (typeof logout === 'function') logout(); });
     await p.waitForTimeout(1800);
@@ -505,14 +565,21 @@ async function unCas(nomCas) {
 
   console.log('Banc du Frontend — ' + cas.length + ' cas, navigateur réel (Chromium), LLM coupé');
   const fiches = [];
-  for (const n of cas) {
-    try { fiches.push(await unCas(n)); }
-    catch (e) { scope = n; check(false, n + ' — le banc lui-même a échoué', String(e && e.message).slice(0, 300)); fiches.push({ cas: n, arret: String(e && e.message).slice(0, 200) }); }
+  // Le cas biblio est rejoué une seconde fois en mode amélioration : une
+  // interface améliorée, ouverte dans le navigateur, et non plus seulement
+  // contrôlée dans ses fichiers.
+  const AMELIORATIONS = { biblio: { demande: F.FRONT_DEMANDE, reponse: F.FRONT_LLM, attendu: F.FRONT_ATTENDU } };
+  const passes = [];
+  cas.forEach(function (n) { passes.push([n, null]); if (AMELIORATIONS[n]) passes.push([n, AMELIORATIONS[n]]); });
+  for (const [n, am] of passes) {
+    try { fiches.push(await unCas(n, am)); }
+    catch (e) { scope = n; check(false, n + (am ? '+amelioration' : '') + ' — le banc lui-même a échoué', String(e && e.message).slice(0, 300)); fiches.push({ cas: n, arret: String(e && e.message).slice(0, 200) }); }
   }
 
   const echecs = checks.filter(function (c) { return !c.ok; });
   console.log('\n' + '═'.repeat(76));
-  console.log(cas.length + ' cas, ' + checks.length + ' vérifications, ' + echecs.length + ' échec(s)');
+  const nAm = passes.filter(function (x) { return x[1]; }).length;
+  console.log(cas.length + ' cas' + (nAm ? ' + ' + nAm + ' parcours amélioré(s)' : '') + ', ' + checks.length + ' vérifications, ' + echecs.length + ' échec(s)');
   if (echecs.length) {
     console.log('\nÉchecs :');
     echecs.forEach(function (c) { console.log('  · ' + c.label + (c.detail ? '\n      ' + c.detail : '')); });
